@@ -104,7 +104,7 @@ export function StudioView(): JSX.Element {
       )}
       {pickerBusy && <span className="sr-only" aria-live="polite">Salvataggio stampa…</span>}
       <PrintBusyToast job={printJob} />
-      {showDecklist && <DecklistModal onClose={() => setShowDecklist(false)} />}
+      {showDecklist && <DecklistModal onClose={() => setShowDecklist(false)} defaultFormat="full" />}
     </div>
   );
 }
@@ -123,9 +123,9 @@ function DeckFooter({ onShowDecklist }: { onShowDecklist: () => void }): JSX.Ele
           type="button"
           onClick={onShowDecklist}
           className="panel-2 thin-border rounded px-2 py-1 text-xs"
-          aria-label="Visualizza decklist"
+          aria-label="Esporta lista"
         >
-          Decklist
+          Esporta
         </button>
         <button
           type="button"

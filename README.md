@@ -20,7 +20,9 @@ Requisiti: Windows 10/11 con WebView2 (già incluso in Windows 11).
   guide vettoriali, duplex, anteprima 1:1 e PDF multipagina.
 - **DeckBuilder**: stesse liste dello Studio, raggruppamento per zona o tipo,
   statistiche (curva di mana, colori, prezzi), **bracket Commander calcolato**
-  con Game Changer ufficiali, **mano di test**, link EDHREC.
+  con Game Changer ufficiali, **mano di test**, link EDHREC, **export lista**
+  per Moxfield/Archidekt/EDH Power Level, Magic Arena e testo semplice
+  (solo main deck + comandante).
 - **Collezione**: proxy posseduti per stampa, uso in mainboard/orfane,
   “mancanti per mazzo”, artwork e tipo.
 - **Import**: Moxfield pubblico (anche interi profili), Archidekt, testi,

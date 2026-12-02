@@ -45,6 +45,13 @@ Maybeboard, Tokens, Extra Deck, Considering e Custom.
 Nei **Consigliati** c'è il filtro **“Solo carte dentro il bracket”**: usa il
 bracket calcolato del mazzo (B2/B3/B4) e nasconde le Game Changer (e, sotto il
 Bracket 4, il mass land denial), dichiarando quante carte nasconde.
+**Esporta lista**: dal DeckBuilder il pulsante **Esporta** prepara la lista per
+i siti esterni — **Moxfield**, **Archidekt**, **EDH Power Level** (Commander +
+Deck), **Magic Arena** (nome, set e numero) e **testo semplice**. Per i siti
+esporta **solo main deck + comandante** (le 100 carte): sideboard, maybeboard,
+considering, token, extra e custom restano fuori. Anteprima, **Copia** e **Scarica
+.txt**; la modalità **Tutte le zone** conserva l'export completo per stampa/MPC
+con gli MPC ID opzionali.
 **Board Token ripulito**: Moxfield ci aggancia anche i token-copia come carte
 vere («The One Ring», «Glorious Gale»…): all'apertura del progetto le voci non
 token (layout token/emblem o set di soli token) vengono tolte dal mazzo — una
@@ -110,7 +117,8 @@ ripiego, nessun tetto ai risultati) ·
 ricerca stampe, import artwork e prefetch provano la lingua scelta e, se la carta
 non esiste, **ripiegano sull'inglese** dichiarandolo (niente errori fuorvianti);
 ultima spiaggia per le liste tradotte il ricerca per nome fuzzy ·
-**"Decklist"** (lista testuale con copia + download .txt + opzione con MPC IDs) ·
+**"Esporta"** (stesso export del DeckBuilder, aperto su "Tutte le zone":
+copia, download .txt e MPC IDs opzionali) ·
 stato vuoto con CTA "Vai ai Progetti" (mai vicoli ciechi) ·
 anteprime sempre via backend (`thumb_for` + `asset://`), badge diagnostico al posto del nero muto.
 

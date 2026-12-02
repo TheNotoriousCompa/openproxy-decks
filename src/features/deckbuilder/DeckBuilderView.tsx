@@ -68,7 +68,7 @@ export function DeckBuilderView(): JSX.Element {
   const projectName = useProjects((s) => s.projects.find((p) => p.id === s.activeId)?.name ?? null);
   const { picker, pickerBusy, printJob, openPicker, closePicker, choosePrint, chooseFacePrint } =
     useChoosePrint();
-  const [showDecklist, setShowDecklist] = useState(false);
+  const [showExport, setShowExport] = useState(false);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("order");
   const [view, setView] = useState<"grid" | "list" | "text">("grid");
@@ -324,11 +324,12 @@ export function DeckBuilderView(): JSX.Element {
           </button>
           <button
             type="button"
-            onClick={() => setShowDecklist(true)}
+            onClick={() => setShowExport(true)}
+            data-testid="db-export"
             className="rounded-lg thin-border panel-2 px-3.5 py-2 text-xs font-medium"
-            aria-label="Visualizza decklist"
+            aria-label="Esporta lista"
           >
-            Decklist
+            Esporta
           </button>
           <button
             type="button"
@@ -574,7 +575,7 @@ export function DeckBuilderView(): JSX.Element {
       )}
       {pickerBusy && <span className="sr-only" aria-live="polite">Salvataggio stampa…</span>}
       <PrintBusyToast job={printJob} />
-      {showDecklist && <DecklistModal onClose={() => setShowDecklist(false)} />}
+      {showExport && <DecklistModal onClose={() => setShowExport(false)} defaultFormat="moxfield" />}
       {removeMsg && (
         <p
           role="status"
