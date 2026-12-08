@@ -38,6 +38,20 @@ export function prefetchCellPrints(cardName: string): void {
   });
 }
 
+/** Statistiche dell'anteprima: solo a schermo, mai nel PDF. */
+interface SheetStats {
+  pages: number;
+  /** copie non-token (i token sono conteggiati a parte) */
+  cards: number;
+  decks: number;
+  tokens: number;
+}
+
+/** Testo unico dell'overlay: pagine · carte · deck · token. */
+function sheetStatsText({ pages, cards, decks, tokens }: SheetStats): string {
+  return `${pages} ${pages === 1 ? "pagina" : "pagine"} · ${cards} ${cards === 1 ? "carta" : "carte"} · ${decks} deck · ${tokens} token`;
+}
+
 interface SheetsPreviewProps {
   /** flusso continuo di stampa: copie in ordine di zona + un solo layout */
   flow: PrintFlow;
@@ -124,6 +138,13 @@ export function SheetsPreview({
 }: SheetsPreviewProps): JSX.Element {
   const copies = flow.copies;
   const totalPages = flow.layout.pages;
+  const tokenCopies = copies.filter((c) => c.zone === "tokens").length;
+  const stats: SheetStats = {
+    pages: totalPages,
+    cards: copies.length - tokenCopies,
+    decks: 1, // lo Studio stampa il deck attivo: un solo deck nel flusso
+    tokens: tokenCopies,
+  };
   const allSources = copies.flatMap((c) => [c.imageFront, c.imageBack]);
   const quality = useCellQuality(allSources, cardWmm, cardHmm, targetDpi);
   const fit = useFitScale(pageWmm, scale, fitWidth);
@@ -198,6 +219,7 @@ export function SheetsPreview({
               pageHmm={pageHmm}
               placements={flow.layout.placements.filter((x) => x.page === p)}
               copies={copies}
+              stats={p === 0 ? stats : undefined}
               quality={quality}
               targetDpi={targetDpi}
               showBack={showBack}
@@ -515,12 +537,14 @@ function BleedBands({ src, b, trimW, trimH }: { src: string; b: number; trimW: n
   );
 }
 
-function PagePreview({ page, pageWmm, pageHmm, placements, copies, quality, targetDpi, scale, showBack, guides, bleedMm = 0, guideColor, guideWidthPt, guidePlacement, guideLengthMm, guideShape, guideOffsetMm, guideStyle, guideCap, defaultBack, pendingEntryIds, onPickCopy, onContextMenuCopy }: {
+function PagePreview({ page, pageWmm, pageHmm, placements, copies, stats, quality, targetDpi, scale, showBack, guides, bleedMm = 0, guideColor, guideWidthPt, guidePlacement, guideLengthMm, guideShape, guideOffsetMm, guideStyle, guideCap, defaultBack, pendingEntryIds, onPickCopy, onContextMenuCopy }: {
   page: number;
   pageWmm: number;
   pageHmm: number;
   placements: { xMm: number; yMm: number; wMm: number; hMm: number; index: number }[];
   copies: ZoneCopy[];
+  /** solo pagina 0: riepilogo a schermo (il PDF non lo contiene) */
+  stats?: SheetStats;
   quality: Map<string, { effDpi: number; status: "green" | "blue" | "yellow" | "orange" | "red" }>;
   targetDpi: number;
   scale: number;
@@ -597,6 +621,14 @@ function PagePreview({ page, pageWmm, pageHmm, placements, copies, quality, targ
           page={guides.page}
           bleedMm={bleedMm}
         />
+        {page === 0 && stats && (
+          <div
+            data-testid="sheet-stats-overlay"
+            className="pointer-events-none absolute left-2.5 top-2 z-20 max-w-[calc(100%-20px)] font-mono text-[11px] font-semibold leading-tight text-neutral-900 [text-shadow:0_0_1px_#fff,0_1px_0_#fff,1px_0_0_#fff,-1px_0_0_#fff,0_-1px_0_#fff]"
+          >
+            {sheetStatsText(stats)}
+          </div>
+        )}
       </div>
     </div>
   );

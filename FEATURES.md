@@ -96,8 +96,10 @@ comandante accorpato al main, pagine sempre piene: solo l'ultima può restare
 corta) con **riepilogo copie per zona** in alto e **chip di zona semi-trasparenti**
 sulla prima carta di ogni gruppo (solo informativi), celle con artwork vero
 **cliccabili** (aprono il print-picker, scope singola copia) e **chip stat**
-(DPI misurati con dot qualità, o DPI target), print builder a destra
-(preset + personalizza + export), riepilogo voci/copie + Svuota/Decklist in fondo
+(DPI misurati con dot qualità, o DPI target), **overlay statistiche** sulla
+prima pagina (pagine · carte · deck · token; solo a schermo, mai nel PDF),
+print builder a destra
+(preset + personalizza + export), riepilogo voci/copie + Svuota/Esporta in fondo
 alla colonna import.
 
 ## Import (tab Studio, sinistra)

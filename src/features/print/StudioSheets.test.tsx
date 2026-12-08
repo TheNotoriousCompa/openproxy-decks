@@ -35,6 +35,10 @@ describe("Studio: flusso continuo + chip di zona", () => {
 
     // flusso continuo: 11 main (comandante accorpato) + 2 side in 2 pagine piene
     expect(screen.getByText("2 pagine · 13 copie")).toBeInTheDocument();
+    expect(screen.getByTestId("sheet-stats-overlay")).toHaveTextContent(
+      "2 pagine · 13 carte · 1 deck · 0 token",
+    );
+    expect(screen.getAllByTestId("sheet-stats-overlay")).toHaveLength(1);
     const breakdown = screen.getByTestId("sheet-zone-breakdown");
     expect(breakdown).toHaveTextContent("11 Main Deck");
     expect(breakdown).toHaveTextContent("2 Sideboard");

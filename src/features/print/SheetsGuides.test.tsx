@@ -73,6 +73,35 @@ describe("SheetsPreview guide + zoom", () => {
     usePrint.getState().hydrate({ ...DEFAULT_PRINT, guides: { ...DEFAULT_PRINT.guides } });
   });
 
+  it("solo sulla prima pagina: pagine · carte (senza token) · deck · token", () => {
+    const flow: PrintFlow = {
+      copies: [
+        { entryId: "c1", name: "Bolt", zone: "main", hasBack: false, commander: false },
+        { entryId: "t1", name: "Goblin", zone: "tokens", hasBack: false, commander: false },
+        { entryId: "t1", name: "Goblin", zone: "tokens", hasBack: false, commander: false },
+      ],
+      layout: {
+        cols: 3,
+        rows: 3,
+        perPage: 9,
+        pages: 2,
+        placements: [
+          { index: 0, page: 0, xMm: 5, yMm: 5, wMm: 63, hMm: 88 },
+          { index: 1, page: 1, xMm: 5, yMm: 5, wMm: 63, hMm: 88 },
+          { index: 2, page: 1, xMm: 75, yMm: 5, wMm: 63, hMm: 88 },
+        ],
+      },
+      counts: [
+        { zone: "main", label: "Main Deck", copies: 1, entries: 1 },
+        { zone: "tokens", label: "Tokens", copies: 2, entries: 1 },
+      ],
+    };
+    render(<SheetsPreview {...baseProps()} flow={flow} />, { wrapper });
+    const overlays = screen.getAllByTestId("sheet-stats-overlay");
+    expect(overlays).toHaveLength(1);
+    expect(overlays[0]).toHaveTextContent("2 pagine · 1 carta · 1 deck · 2 token");
+  });
+
   it("segni verdi tratteggiati + riquadro nero", () => {
     const { container } = render(<SheetsPreview {...baseProps()} />, { wrapper });
     const html = container.innerHTML;
