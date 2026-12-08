@@ -26,7 +26,7 @@ export interface MergedBatch {
  */
 export function buildMergedCards(
   projects: Project[],
-  opts: { includeConsidering: boolean; copies: number; backImage?: string },
+  opts: { includeConsidering: boolean; includeTokens: boolean; copies: number; backImage?: string },
 ): MergedBatch {
   const mult = Math.min(99, Math.max(1, Math.round(opts.copies)));
   const cards: ExportCard[] = [];
@@ -34,6 +34,7 @@ export function buildMergedCards(
   for (const p of projects) {
     for (const c of p.manifest.deck) {
       if (!opts.includeConsidering && c.zone === "considering") continue;
+      if (!opts.includeTokens && c.zone === "tokens") continue;
       const qty = Math.min(99, Math.max(1, Math.round(c.qty)) * mult);
       if (!c.imageFront) {
         noArt.push(`${p.name}: ${c.name}`);

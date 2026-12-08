@@ -171,4 +171,44 @@ describe("usePrintBuilder export duplex + retri", () => {
     expect(cards2).toHaveLength(3);
     expect(cards2[2]).toMatchObject({ src_path: "https://img/cult.jpg", zone: "considering" });
   });
+
+  it("flag token: li esclude da anteprima e PDF, il deck resta intatto", async () => {
+    useProjects.setState({ projects: [], activeId: "p1" });
+    usePrint.getState().hydrate({
+      ...DEFAULT_PRINT,
+      guides: { ...DEFAULT_PRINT.guides },
+      includeTokens: false,
+    });
+    useDeck.getState().hydrate([
+      { id: "m1", name: "Bolt", qty: 1, zone: "main", provider: "custom", imageFront: "https://img/bolt.jpg", hasBack: false, sortOrder: 0 },
+      { id: "t1", name: "Treasure", qty: 2, zone: "tokens", provider: "custom", imageFront: "https://img/treasure.jpg", hasBack: false, sortOrder: 1 },
+    ]);
+    const mockRes = {
+      path: "/tmp/exports/print.pdf", pages: 1, unique_assets: 1,
+      total_copies: 1, bytes: 100, skipped: 0, skipped_names: [],
+      back_pages: 0, backs_printed: 0, backs_missing: 0,
+      upscaled: 0, upscaled_ai: 0,
+    };
+    vi.mocked(invoke)
+      .mockResolvedValueOnce("/tmp/exports")
+      .mockResolvedValueOnce(mockRes)
+      .mockResolvedValueOnce({
+        pages: 1, images: [], nominal_w_mm: 63, nominal_h_mm: 88,
+        tol_pct: 0.5, pass: true, worst_dev_pct: 0, summary: "ok",
+      });
+    const { result } = renderHook(() => usePrintBuilder());
+    // anteprima: solo il main, il token non entra nel flusso
+    expect(result.current.flow.copies).toHaveLength(1);
+    expect(result.current.flow.copies[0]).toMatchObject({ entryId: "m1", zone: "main" });
+    expect(useDeck.getState().deck).toHaveLength(2);
+
+    await act(async () => {
+      await result.current.exportPdf();
+    });
+    const pdfCall = vi.mocked(invoke).mock.calls.find(([cmd]) => cmd === "export_pdf");
+    const cards = ((pdfCall?.[1] as { args: Record<string, unknown> }).args["cards"]) as Record<string, unknown>[];
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({ src_path: "https://img/bolt.jpg" });
+    expect(cards.some((c) => c["src_path"] === "https://img/treasure.jpg")).toBe(false);
+  });
 });

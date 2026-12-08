@@ -63,6 +63,7 @@ const DEFAULT_PRINT = {
   upscaleMode: "auto",
   brightnessPct: 0,
   includeConsidering: true,
+  includeTokens: true,
 } as const;
 
 /** Wrapper backend: usa i comandi Tauri reali, con fallback localStorage per `vite dev` nel browser. */

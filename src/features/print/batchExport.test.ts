@@ -22,7 +22,7 @@ function proj(id: string, name: string, deck: Project["manifest"]["deck"]): Proj
         guideLengthMm: 2, guideShape: "inside", guideOffsetMm: 0,
         guideStyle: "solid", guideCap: "square",
         duplex: "front_only", upscaleMode: "auto", brightnessPct: 0,
-        includeConsidering: true,
+        includeConsidering: true, includeTokens: true,
       },
     },
   };
@@ -53,7 +53,7 @@ describe("buildMergedCards", () => {
   it("unisce progetti: zone mappate, senza artwork conteggiate", () => {
     const { cards, noArt } = buildMergedCards(
       [proj("p1", "Uno", [bolt, saur]), proj("p2", "Due", [tok, ghost])],
-      { includeConsidering: true, copies: 1 },
+      { includeConsidering: true, includeTokens: true, copies: 1 },
     );
     expect(cards).toHaveLength(3);
     // comandante accorpato al main (mai pagina a sé)
@@ -63,10 +63,27 @@ describe("buildMergedCards", () => {
   });
 
   it("moltiplicatore copie e flag considering", () => {
-    const x4 = buildMergedCards([proj("p1", "Uno", [bolt, maybe])], { includeConsidering: true, copies: 4 });
+    const x4 = buildMergedCards([proj("p1", "Uno", [bolt, maybe])], { includeConsidering: true, includeTokens: true, copies: 4 });
     expect(x4.cards.find((c) => c.src_path.includes("bolt"))?.qty).toBe(8);
     expect(x4.cards).toHaveLength(2);
-    const off = buildMergedCards([proj("p1", "Uno", [bolt, maybe])], { includeConsidering: false, copies: 1 });
+    const off = buildMergedCards([proj("p1", "Uno", [bolt, maybe])], { includeConsidering: false, includeTokens: true, copies: 1 });
+    expect(off.cards).toHaveLength(1);
+  });
+
+  it("flag token: i token restano fuori da fogli/PDF", () => {
+    const on = buildMergedCards([proj("p1", "Uno", [bolt, tok])], {
+      includeConsidering: true,
+      includeTokens: true,
+      copies: 1,
+    });
+    expect(on.cards.find((c) => c.src_path.includes("treasure"))).toBeDefined();
+
+    const off = buildMergedCards([proj("p1", "Uno", [bolt, tok])], {
+      includeConsidering: true,
+      includeTokens: false,
+      copies: 1,
+    });
+    expect(off.cards.find((c) => c.src_path.includes("treasure"))).toBeUndefined();
     expect(off.cards).toHaveLength(1);
   });
 });

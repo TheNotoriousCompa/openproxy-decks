@@ -75,5 +75,15 @@ test("anteprima fogli: overlay statistiche solo sulla prima pagina", async ({ pa
   await expect(overlay).toHaveCount(1);
 
   await page.screenshot({ path: "C:/Users/win7/AppData/Local/Temp/opencode/shots/e2e-sheet-overlay.png" });
+
+  // Impostazione "salta token": fogli e PDF restano senza token, il deck no.
+  await page.getByRole("tab", { name: "5 · Esporta" }).click();
+  const includeTokens = page.getByTestId("print-include-tokens");
+  await expect(includeTokens).toBeChecked();
+  await includeTokens.uncheck();
+  await page.getByRole("button", { name: "Applica" }).click();
+  await expect(overlay).toHaveText("2 pagine · 13 carte · 1 deck · 0 token");
+  await page.screenshot({ path: "C:/Users/win7/AppData/Local/Temp/opencode/shots/e2e-sheet-no-tokens.png" });
+
   expect(errors, JSON.stringify(errors)).toEqual([]);
 });

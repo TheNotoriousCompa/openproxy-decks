@@ -121,7 +121,7 @@ export function usePrintBuilder(): PrintBuilderApi {
         values.orientation === "portrait"
           ? { w: values.pageWmm, h: values.pageHmm }
           : { w: values.pageHmm, h: values.pageWmm };
-      const copies = flowCopies(deck, values.includeConsidering !== false);
+      const copies = flowCopies(deck, values.includeConsidering !== false, values.includeTokens !== false);
       const layout = computeLayout(
         layoutInputFrom({ ...values, pageWmm: dims.w, pageHmm: dims.h }, copies.length),
       );
@@ -137,7 +137,7 @@ export function usePrintBuilder(): PrintBuilderApi {
       ? { copies: [], layout: { cols: 0, rows: 0, perPage: 0, pages: 0, placements: [] }, counts: [] }
       : flow;
   const totalPages = printFlow.layout.pages;
-  /** copie effettivamente stampate (rispetta il flag considering) */
+  /** copie effettivamente stampate (rispetta i flag considering/token) */
   const printedCopies = printFlow.copies.length;
 
   const apply = (data: PrintSettings): void => {
@@ -188,8 +188,10 @@ export function usePrintBuilder(): PrintBuilderApi {
       // cache dei tipi è pronta.
       await ensureActiveTokenBoardFixed();
       const currentDeck = useDeck.getState().deck;
+      const includeConsidering = values.includeConsidering !== false;
+      const includeTokens = values.includeTokens !== false;
       const cards = currentDeck
-        .filter((c) => values.includeConsidering !== false || c.zone !== "considering")
+        .filter((c) => (includeConsidering || c.zone !== "considering") && (includeTokens || c.zone !== "tokens"))
         .flatMap((c) =>
         c.imageFront
           ? [{
@@ -244,11 +246,11 @@ export function usePrintBuilder(): PrintBuilderApi {
       );
       setLastPdf({ path: res.path, dir: outDir });
       // "Vuoi aggiungere questo deck alla tua collezione?": solo le carte
-      // davvero stampate (con artwork, flag considering rispettato).
+      // davvero stampate (con artwork, flag considering/token rispettati).
       st.setCollectItems(
         consolidateItems(
           currentDeck
-            .filter((c) => values.includeConsidering !== false || c.zone !== "considering")
+            .filter((c) => (includeConsidering || c.zone !== "considering") && (includeTokens || c.zone !== "tokens"))
             .filter((c) => c.imageFront)
             .map(deckEntryToItem),
         ),

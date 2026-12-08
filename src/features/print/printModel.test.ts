@@ -41,6 +41,12 @@ describe("printModel", () => {
     expect(flowCopies(deck, true)).toHaveLength(1);
   });
 
+  it("flowCopies: token solo col flag", () => {
+    const deck = [entry({ id: "t1", name: "Goblin", zone: "tokens", qty: 3 })];
+    expect(flowCopies(deck, true, false)).toEqual([]);
+    expect(flowCopies(deck, true, true)).toHaveLength(3);
+  });
+
   it("flowCounts: copie e voci per zona presente, in ordine di stampa", () => {
     const deck = [
       entry({ id: "m1", name: "Bolt", zone: "main", qty: 2 }),

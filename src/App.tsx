@@ -118,6 +118,7 @@ export function App(): JSX.Element {
               upscaleMode: usePrint.getState().upscaleMode,
               brightnessPct: usePrint.getState().brightnessPct ?? 0,
               includeConsidering: usePrint.getState().includeConsidering ?? true,
+              includeTokens: usePrint.getState().includeTokens ?? true,
               backImage: usePrint.getState().backImage,
             },
           },

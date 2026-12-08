@@ -88,12 +88,13 @@ export function printGroupsInOrder(): Zone[] {
  * le voci deck nell'ordine di lista, ognuna espansa per la sua quantità.
  * Puro e testabile.
  */
-export function flowCopies(deck: CardEntry[], includeConsidering: boolean): ZoneCopy[] {
+export function flowCopies(deck: CardEntry[], includeConsidering: boolean, includeTokens = true): ZoneCopy[] {
   const out: ZoneCopy[] = [];
   for (const group of printGroupsInOrder()) {
     for (const c of deck) {
       if (printZoneOf(c.zone) !== group) continue;
       if (!includeConsidering && c.zone === "considering") continue;
+      if (!includeTokens && c.zone === "tokens") continue;
       const qty = Math.max(0, Math.floor(c.qty));
       for (let i = 0; i < qty; i++) {
         out.push({

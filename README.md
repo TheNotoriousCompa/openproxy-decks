@@ -18,7 +18,8 @@ Requisiti: Windows 10/11 con WebView2 (già incluso in Windows 11).
 
 - **Studio di stampa**: fogli in flusso continuo (main → side → token), bleed,
   guide vettoriali, duplex, anteprima 1:1 e PDF multipagina; overlay statistiche
-  sulla prima pagina (pagine · carte · deck · token, solo anteprima).
+  sulla prima pagina (pagine · carte · deck · token, solo anteprima) e token
+  escludibili dalla stampa.
 - **DeckBuilder**: stesse liste dello Studio, raggruppamento per zona o tipo,
   statistiche (curva di mana, colori, prezzi), **bracket Commander calcolato**
   con Game Changer ufficiali, **mano di test**, link EDHREC, **export lista**

@@ -132,8 +132,8 @@ con preset rapidi (**default 1mm fisso**, rapido 1/8" per lo standard TCG): alla
 celle, il taglio resta sul formato carta. **Il PDF impagina il flusso continuo**
 con lo stesso ordine e lo stesso riempimento dell'anteprima (comandante accorpato
 al main, mai pagina a sé; token per ultimi; flag **Considera carte Considering**
-per includere o escludere quella zona da fogli e PDF): quello che vedi è quello
-che esce, senza pagine quasi vuote in mezzo.
+e **Includi i token nella stampa** per includere o escludere quelle zone da
+fogli e PDF): quello che vedi è quello che esce, senza pagine quasi vuote in mezzo.
 
 Guide: **segni d'angolo** verdi da 2mm con forma **Dentro / Croce / Fuori**
 (i bracci partono dall'angolo e vanno verso l'interno), **riquadro carta** e

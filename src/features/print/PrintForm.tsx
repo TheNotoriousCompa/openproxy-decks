@@ -440,6 +440,10 @@ export function PrintForm({ pb }: { pb: PrintBuilderApi }): JSX.Element {
             <input type="checkbox" className="accent-neutral-200" {...register("includeConsidering")} data-testid="print-include-considering" />
             Considera carte Considering
           </label>
+          <label className="mb-2 flex cursor-pointer items-center gap-2 text-xs" title="I token entrano nei fogli e nel PDF; disattiva per saltarli (restano nel deck)">
+            <input type="checkbox" className="accent-neutral-200" {...register("includeTokens")} data-testid="print-include-tokens" />
+            Includi i token nella stampa
+          </label>
           <div className="flex gap-2">
             <button type="submit" className="rounded bg-neutral-200 px-3 py-1.5 font-semibold text-black">
               Applica

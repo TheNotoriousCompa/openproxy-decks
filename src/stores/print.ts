@@ -37,6 +37,8 @@ export const DEFAULT_PRINT: PrintSettings = {
   brightnessPct: 0,
   /** considering stampate di default (togli per escluderle da fogli e PDF) */
   includeConsidering: true,
+  /** token stampati di default (togli per saltarli in fogli e PDF) */
+  includeTokens: true,
 };
 
 interface PrintState extends PrintSettings {
@@ -132,6 +134,8 @@ export const usePrint = create<PrintState>()((set, get) => ({
     base.brightnessPct = base.brightnessPct ?? 0;
     // considering incluse per i progetti salvati prima del campo
     base.includeConsidering = base.includeConsidering ?? true;
+    // token inclusi per i progetti salvati prima del campo
+    base.includeTokens = base.includeTokens ?? true;
     // niente dorso finché non lo scegli: azzera anche un valore rimasto in memoria
     base.backImage = base.backImage || undefined;
     set(base);

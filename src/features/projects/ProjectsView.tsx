@@ -131,6 +131,7 @@ export function ProjectsView(): JSX.Element {
       const values = usePrint.getState();
       const { cards, noArt } = buildMergedCards(fixed, {
         includeConsidering: values.includeConsidering ?? true,
+        includeTokens: values.includeTokens ?? true,
         copies,
         backImage: values.backImage,
       });
@@ -155,13 +156,15 @@ export function ProjectsView(): JSX.Element {
         dir,
       });
       // "Vuoi aggiungere alla collezione?": le carte davvero stampate
-      // (con artwork, flag considering e moltiplicatore copie rispettati).
+      // (con artwork, flag considering/token e moltiplicatore copie rispettati).
       const includeConsidering = values.includeConsidering ?? true;
+      const includeTokens = values.includeTokens ?? true;
       const mult = Math.min(99, Math.max(1, Math.round(copies)));
       const raw: CollectionItem[] = [];
       for (const p of fixed) {
         for (const c of p.manifest.deck) {
           if (!includeConsidering && c.zone === "considering") continue;
+          if (!includeTokens && c.zone === "tokens") continue;
           if (!c.imageFront) continue;
           raw.push({
             name: c.name,

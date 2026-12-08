@@ -127,6 +127,8 @@ export interface PrintSettings {
   upscaleMode: UpscaleMode;
   /** se false, le carte in zona Considering sono escluse da fogli e PDF */
   includeConsidering: boolean;
+  /** se false, i token sono esclusi da fogli e PDF (restano nel deck) */
+  includeTokens: boolean;
   /** luminosità in punti percentuale (-50..+50, 0 = invariata): le stampe
    * casalinghe escono più scure dello schermo */
   brightnessPct: number;

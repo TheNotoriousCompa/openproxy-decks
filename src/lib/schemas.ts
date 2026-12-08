@@ -54,6 +54,8 @@ export const printSettingsSchema = z.object({
   backImage: z.string().optional(),
   // considering incluse di default (progetti storici senza campo)
   includeConsidering: z.boolean().optional().default(true),
+  // token inclusi di default (progetti storici senza campo)
+  includeTokens: z.boolean().optional().default(true),
   // luminosità: opzionale con default per i preset/progetti salvati prima
   brightnessPct: z.number().min(-50).max(50).optional().default(0),
   // legacy: accettati in lettura e migrati all'apertura (mai riscritti)
