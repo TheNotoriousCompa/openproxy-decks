@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { ArtworkImage } from "@/components/ArtworkImage";
 import { openExternal } from "@/lib/external";
 import { edhrecCommanderUrl } from "@/lib/edhrec";
@@ -463,7 +463,12 @@ function RecsTab({
 }): JSX.Element {
   const deck = useDeck((s) => s.deck);
   const commander = deck.find((c) => isCommander(c)) ?? null;
-  const exclude = new Set(deck.map((c) => c.name.trim().toLowerCase()));
+  /** Nomi già nel deck (ogni zona): mai ripetuti tra i consigliati. */
+  const exclude = useMemo(
+    () => new Set(deck.map((c) => c.name.trim().toLowerCase()).filter(Boolean)),
+    [deck],
+  );
+  const excludeKey = useMemo(() => [...exclude].sort().join("\n"), [exclude]);
   const [bracketSafe, setBracketSafe] = useState(false);
 
   /** Bracket del mazzo (main + comandante) per filtrare i consigliati. */
@@ -497,24 +502,33 @@ function RecsTab({
   });
 
   const recs = useQuery({
-    queryKey: ["recs", commander?.name ?? "", (identity.data ?? []).join("")],
+    // Il deck entra nella chiave: aggiungere/togliere carte rifà la Top 100
+    // (ripristinando i posti liberi) senza mai mostrare carte già in lista.
+    queryKey: ["recs", commander?.name ?? "", (identity.data ?? []).join(""), excludeKey],
     queryFn: ({ signal }) => fetchRecs(identity.data ?? [], exclude, signal, 100),
     enabled: identity.data !== undefined && identity.data !== null,
     staleTime: 10 * 60 * 1000,
+    placeholderData: keepPreviousData,
     retry: 1,
   });
 
-  const hiddenGc = recs.data?.filter((h) => h.gameChanger).length ?? 0;
-  const hiddenMld = recs.data?.filter((h) => isMassLandDenial(h.name, h.oracleText)).length ?? 0;
+  // Filtro anche lato render: durante il refetch (o con dati in cache) una
+  // carta appena aggiunta sparisce subito dai consigliati.
+  const available = useMemo(
+    () => (recs.data ?? []).filter((h) => !exclude.has(h.name.trim().toLowerCase())),
+    [recs.data, exclude],
+  );
+  const hiddenGc = available.filter((h) => h.gameChanger).length;
+  const hiddenMld = available.filter((h) => isMassLandDenial(h.name, h.oracleText)).length;
   const shown = useMemo(() => {
     if (!recs.data) return undefined;
-    if (!bracketSafe) return recs.data;
+    if (!bracketSafe) return available;
     // "dentro il bracket": niente Game Changer; mass land denial solo se il mazzo è sotto il B4
-    return recs.data.filter(
+    return available.filter(
       (h) => !h.gameChanger && (bracket.bracket >= 4 || !isMassLandDenial(h.name, h.oracleText)),
     );
-  }, [recs.data, bracketSafe, bracket.bracket]);
-  const hidden = recs.data && shown ? recs.data.length - shown.length : 0;
+  }, [recs.data, available, bracketSafe, bracket.bracket]);
+  const hidden = recs.data && shown ? available.length - shown.length : 0;
 
   if (!commander) {
     return (
@@ -571,7 +585,7 @@ function RecsTab({
       {identity.data === null && (
         <p className="text-xs text-yellow-400">Comandante non trovato su Scryfall — consigliati non disponibili.</p>
       )}
-      {recs.isLoading && <p className="text-xs text-neutral-400">Carico consigliati…</p>}
+      {recs.isLoading && !recs.data && <p className="text-xs text-neutral-400">Carico consigliati…</p>}
       {recs.isError && <p className="text-xs text-red-400">Consigliati non disponibili — riprova.</p>}
       {shown && (
         <ResultsGrid

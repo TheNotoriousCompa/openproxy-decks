@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { SearchPanel } from "@/features/deckbuilder/SearchPanel";
@@ -95,6 +95,26 @@ describe("SearchPanel", () => {
     expect(added).toBeDefined();
     expect(added?.zone).toBe("main");
     expect(added?.qty).toBe(1);
+    // la carta appena aggiunta sparisce subito dai consigliati…
+    await waitFor(() => expect(screen.queryByTestId("hit-x1")).toBeNull());
+    // …e tornando fuori dal deck torna disponibile tra i consigliati.
+    act(() => useDeck.getState().remove(added!.id));
+    await waitFor(() => expect(screen.getByTestId("hit-x1")).toBeInTheDocument());
+  });
+
+  it("consigliati: esclude le carte già presenti nel deck", async () => {
+    seedCommander();
+    useDeck.getState().add({
+      name: "Dragon A",
+      qty: 1,
+      zone: "main",
+      provider: "scryfall",
+      hasBack: false,
+    });
+    render(<SearchPanel />, { wrapper });
+    fireEvent.click(screen.getByRole("tab", { name: "Consigliati" }));
+    expect(await screen.findByTestId("hit-x2", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByTestId("hit-x1")).toBeNull();
   });
 
   it("consigliati: filtro 'dentro il bracket' nasconde le Game Changer", async () => {
