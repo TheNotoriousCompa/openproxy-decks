@@ -145,7 +145,7 @@ export interface SearchFilters {
   loy: number | null;
   /** rarità o vuoto */
   rarity: string;
-  /** solo legali commander */
+  /** solo carte legali Commander (`f:commander`): spento di default così si trovano anche le bannate (es. Karakas) */
   commanderLegal: boolean;
   order: SearchOrder;
   dir: SearchDir;
@@ -171,7 +171,7 @@ export const EMPTY_FILTERS: SearchFilters = {
   loyOp: "=",
   loy: null,
   rarity: "",
-  commanderLegal: true,
+  commanderLegal: false,
   order: "edhrec",
   dir: "auto",
 };

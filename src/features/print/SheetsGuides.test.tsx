@@ -73,7 +73,7 @@ describe("SheetsPreview guide + zoom", () => {
     usePrint.getState().hydrate({ ...DEFAULT_PRINT, guides: { ...DEFAULT_PRINT.guides } });
   });
 
-  it("solo sulla prima pagina: pagine · carte (senza token) · deck · token", () => {
+  it("solo sulla prima pagina: pagine · carte (senza token) · maindeck · deck · token", () => {
     const flow: PrintFlow = {
       copies: [
         { entryId: "c1", name: "Bolt", zone: "main", hasBack: false, commander: false },
@@ -99,7 +99,7 @@ describe("SheetsPreview guide + zoom", () => {
     render(<SheetsPreview {...baseProps()} flow={flow} />, { wrapper });
     const overlays = screen.getAllByTestId("sheet-stats-overlay");
     expect(overlays).toHaveLength(1);
-    expect(overlays[0]).toHaveTextContent("2 pagine · 1 carta · 1 deck · 2 token");
+    expect(overlays[0]).toHaveTextContent("2 pagine · 1 carta · 1 maindeck · 1 deck · 2 token");
   });
 
   it("segni verdi tratteggiati + riquadro nero", () => {

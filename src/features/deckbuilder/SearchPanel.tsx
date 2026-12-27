@@ -20,12 +20,40 @@ import {
   type SearchOrder,
 } from "@/services/cardfinder";
 import { isCommander, useDeck } from "@/stores/deck";
+import { useCollection } from "@/stores/collection";
+import { collectionKey, ownedByKey } from "@/lib/collection";
 import { ZONE_LABELS, type Zone } from "@/types";
 
 export interface ActiveSearch {
   q: string;
   order: SearchOrder;
   dir: SearchDir;
+}
+
+/** Presenza in collezione di un risultato: stessa stampa e/o altre stampe. */
+export interface OwnedInfo {
+  /** copie possedute della stessa stampa (nome + set + numero collezionista) */
+  exact: number;
+  /** copie possedute della stessa carta in altre stampe (0 se exact > 0) */
+  other: number;
+}
+
+/** Lookup delle carte possedute per i risultati di ricerca e i consigliati. */
+function useOwnedLookup(): (hit: Pick<SearchHit, "name" | "setCode" | "collectorNumber">) => OwnedInfo {
+  const entries = useCollection((s) => s.entries);
+  return useMemo(() => {
+    const byKey = ownedByKey(entries);
+    const byName = new Map<string, number>();
+    for (const e of entries) {
+      const n = e.name.trim().toLowerCase();
+      byName.set(n, (byName.get(n) ?? 0) + e.qty);
+    }
+    return (hit) => {
+      const exact = byKey.get(collectionKey(hit.name, hit.setCode, hit.collectorNumber)) ?? 0;
+      const total = byName.get(hit.name.trim().toLowerCase()) ?? 0;
+      return { exact, other: Math.max(0, total - exact) };
+    };
+  }, [entries]);
 }
 
 /**
@@ -48,6 +76,13 @@ export function SearchPanel({
   const [advOpen, setAdvOpen] = useState(false);
   const quickRef = useRef<HTMLInputElement>(null);
   const commanderEnabled = useCommanderEnabled();
+  const collectLoaded = useCollection((s) => s.loaded);
+  const collectLoad = useCollection((s) => s.load);
+
+  // Carica la collezione se non è già stata caricata: serve ai badge "in collezione".
+  useEffect(() => {
+    if (!collectLoaded) void collectLoad();
+  }, [collectLoaded, collectLoad]);
 
   // "/" focalizza la ricerca (come Moxfield), salvo mentre si digita altrove
   useEffect(() => {
@@ -72,7 +107,9 @@ export function SearchPanel({
   const runQuick = (): void => {
     const text = quick.trim();
     if (!text) return;
-    setSearch({ q: `f:commander (${text})`, order: "edhrec", dir: "auto" });
+    // Ricerca libera (nessun f:commander): anche le carte bannate in Commander
+    // come Karakas devono comparire; il filtro Commander resta nella ricerca avanzata.
+    setSearch({ q: text, order: "edhrec", dir: "auto" });
     setActiveTab("results");
   };
 
@@ -253,12 +290,15 @@ function HitTile({
   onAdd,
   onAddMenu,
   added,
+  owned,
 }: {
   hit: SearchHit;
   onHover: () => void;
   onAdd: () => void;
   onAddMenu: (e: React.MouseEvent) => void;
   added: boolean;
+  /** copie in collezione (stessa stampa / altre stampe) */
+  owned: OwnedInfo;
 }): JSX.Element {
   return (
     <div className="overflow-hidden rounded-lg thin-border panel" data-testid={`hit-${hit.id}`}>
@@ -315,6 +355,24 @@ function HitTile({
             ✓
           </span>
         )}
+        {/* stato in collezione: stessa stampa in verde, altra stampa in ambra */}
+        {owned.exact > 0 ? (
+          <span
+            data-testid={`hit-owned-${hit.id}`}
+            title={`In collezione: ${owned.exact} ${owned.exact === 1 ? "copia" : "copie"} (${hit.setCode} ${hit.collectorNumber})`}
+            className="absolute bottom-1 left-1 z-10 rounded bg-black/85 px-1.5 py-px text-[10px] font-bold text-green-400"
+          >
+            ✓ collezione{owned.exact > 1 ? ` ×${owned.exact}` : ""}
+          </span>
+        ) : owned.other > 0 ? (
+          <span
+            data-testid={`hit-owned-other-${hit.id}`}
+            title={`Possiedi ${owned.other} ${owned.other === 1 ? "copia" : "copie"} di questa carta in un'altra stampa`}
+            className="absolute bottom-1 left-1 z-10 rounded bg-black/85 px-1.5 py-px text-[10px] font-semibold text-amber-300"
+          >
+            ✓ altra stampa
+          </span>
+        ) : null}
       </div>
       <div className="px-2 py-[7px]">
         <p className="truncate text-[11px] font-semibold" title={hit.name}>{hit.name}</p>
@@ -327,7 +385,7 @@ function HitTile({
 }
 
 /** Preview rapida stile mockup: riga compatta con + Aggiungi. */
-function HitPreview({ hit }: { hit: SearchHit | null }): JSX.Element | null {
+function HitPreview({ hit, owned }: { hit: SearchHit | null; owned: OwnedInfo | null }): JSX.Element | null {
   const { add, justAdded } = useQuickAdd();
   if (!hit) return <p className="text-[11px] text-neutral-400">Passa sopra una carta per l'anteprima.</p>;
   return (
@@ -344,6 +402,16 @@ function HitPreview({ hit }: { hit: SearchHit | null }): JSX.Element | null {
             .filter(Boolean)
             .join(" · ")}
         </p>
+        {owned && owned.exact > 0 && (
+          <p className="mt-1 text-[11px] font-semibold text-green-400" data-testid="hit-preview-owned">
+            ✓ In collezione{owned.exact > 1 ? ` · ${owned.exact} copie` : ""}
+          </p>
+        )}
+        {owned && owned.exact === 0 && owned.other > 0 && (
+          <p className="mt-1 text-[11px] font-semibold text-amber-300" data-testid="hit-preview-owned-other">
+            ✓ In collezione in {"un'altra stampa"} ({owned.other} {owned.other === 1 ? "copia" : "copie"})
+          </p>
+        )}
         <button
           type="button"
           onClick={() => add(hit)}
@@ -374,6 +442,7 @@ function ResultsGrid({
   onHover?: (hit: SearchHit) => void;
 }): JSX.Element {
   const { add, justAdded } = useQuickAdd();
+  const ownedLookup = useOwnedLookup();
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [addMenu, setAddMenu] = useState<{ hit: SearchHit; x: number; y: number } | null>(null);
   const hovered = hits.find((h) => h.id === hoverId) ?? hits[0] ?? null;
@@ -385,7 +454,7 @@ function ResultsGrid({
   if (hits.length === 0) return <p className="text-xs text-neutral-400">{emptyHint}</p>;
   return (
     <div>
-      {!large && <HitPreview hit={hovered} />}
+      {!large && <HitPreview hit={hovered} owned={hovered ? ownedLookup(hovered) : null} />}
       <p className="mb-2.5 text-[11px] text-neutral-400" aria-live="polite">
         {total > 0 ? `${total} risultati` : `${hits.length} carte`}{hasMore ? " — primi per rank" : ""}
       </p>
@@ -399,6 +468,7 @@ function ResultsGrid({
               onHover?.(h);
             }}
             added={justAdded === h.id}
+            owned={ownedLookup(h)}
             onAdd={() => add(h)}
             onAddMenu={(e) => setAddMenu({ hit: h, x: e.clientX, y: e.clientY })}
           />
@@ -652,7 +722,165 @@ function SyntaxTab(): JSX.Element {
   );
 }
 
-const TYPE_SUGGESTIONS = ["creature", "instant", "sorcery", "artifact", "enchantment", "planeswalker", "land"];
+/** Cataloghi Scryfall per il selettore Tipo (tutti i tipi, supertype e sottotipi). */
+interface TypeGroup {
+  key: string;
+  label: string;
+  translate: boolean;
+  fallback: string[];
+  url: string;
+}
+
+interface TypeCatalog {
+  groups: { key: string; label: string; translate: boolean; values: string[] }[];
+}
+
+const CATALOG_GROUPS: TypeGroup[] = [
+  {
+    key: "cardTypes",
+    label: "Tipi",
+    translate: true,
+    url: "https://api.scryfall.com/catalog/card-types",
+    fallback: [
+      "Artifact", "Battle", "Conspiracy", "Creature", "Dungeon", "Emblem", "Enchantment",
+      "Instant", "Kindred", "Land", "Phenomenon", "Plane", "Planeswalker", "Scheme",
+      "Sorcery", "Vanguard",
+    ],
+  },
+  {
+    key: "supertypes",
+    label: "Supertype",
+    translate: true,
+    url: "https://api.scryfall.com/catalog/supertypes",
+    fallback: ["Basic", "Elite", "Legendary", "Ongoing", "Snow", "Token", "World"],
+  },
+  {
+    key: "landTypes",
+    label: "Sottotipi · Terre",
+    translate: false,
+    url: "https://api.scryfall.com/catalog/land-types",
+    fallback: ["Desert", "Forest", "Gate", "Island", "Lair", "Locus", "Mine", "Mountain", "Plains", "Power-Plant", "Sphere", "Swamp", "Tower", "Urza's"],
+  },
+  {
+    key: "creatureTypes",
+    label: "Sottotipi · Creature",
+    translate: false,
+    url: "https://api.scryfall.com/catalog/creature-types",
+    fallback: ["Angel", "Beast", "Cleric", "Demon", "Dragon", "Druid", "Elf", "Goblin", "Human", "Knight", "Rogue", "Soldier", "Spirit", "Vampire", "Warrior", "Wizard", "Zombie"],
+  },
+  {
+    key: "artifactTypes",
+    label: "Sottotipi · Artefatti",
+    translate: false,
+    url: "https://api.scryfall.com/catalog/artifact-types",
+    fallback: ["Aura", "Equipment", "Fortification", "Treasure", "Vehicle"],
+  },
+  {
+    key: "enchantmentTypes",
+    label: "Sottotipi · Incantesimi",
+    translate: false,
+    url: "https://api.scryfall.com/catalog/enchantment-types",
+    fallback: ["Aura", "Background", "Class", "Curse", "Rune", "Saga"],
+  },
+  {
+    key: "planeswalkerTypes",
+    label: "Sottotipi · Planeswalker",
+    translate: false,
+    url: "https://api.scryfall.com/catalog/planeswalker-types",
+    fallback: [],
+  },
+  {
+    key: "spellTypes",
+    label: "Sottotipi · Magie",
+    translate: false,
+    url: "https://api.scryfall.com/catalog/spell-types",
+    fallback: ["Arcane", "Trap"],
+  },
+  {
+    key: "battleTypes",
+    label: "Sottotipi · Battaglie",
+    translate: false,
+    url: "https://api.scryfall.com/catalog/battle-types",
+    fallback: ["Siege"],
+  },
+];
+
+const TYPE_ITALIAN: Record<string, string> = {
+  artifact: "Artefatto",
+  battle: "Battaglia",
+  boss: "Boss",
+  conspiracy: "Congiura",
+  creature: "Creatura",
+  dungeon: "Dungeon",
+  emblem: "Emblema",
+  enchantment: "Incantesimo",
+  event: "Evento",
+  hero: "Eroe",
+  instant: "Istantaneo",
+  kindred: "Tribale",
+  land: "Terra",
+  phenomenon: "Fenomeno",
+  plane: "Piano",
+  planeswalker: "Planeswalker",
+  scheme: "Schema",
+  sorcery: "Stregoneria",
+  vanguard: "Vanguard",
+  basic: "Base",
+  elite: "Elite",
+  legendary: "Leggendario",
+  ongoing: "Continuo",
+  snow: "Neve",
+  token: "Token",
+  world: "Mondo",
+};
+
+function fallbackCatalog(): TypeCatalog {
+  return {
+    groups: CATALOG_GROUPS.map((g) => ({
+      key: g.key,
+      label: g.label,
+      translate: g.translate,
+      values: g.fallback,
+    })),
+  };
+}
+
+/** Carica tutti i cataloghi in parallelo; ogni gruppo fallisce sul proprio fallback. */
+async function fetchTypeCatalog(signal: AbortSignal): Promise<TypeCatalog> {
+  const results = await Promise.all(
+    CATALOG_GROUPS.map(async (g) => {
+      try {
+        const res = await fetch(g.url, {
+          signal,
+          headers: { Accept: "application/json" },
+        });
+        if (!res.ok) return { ...g, values: g.fallback };
+        const json = (await res.json()) as { data?: unknown };
+        const values = Array.isArray(json.data)
+          ? json.data.filter((x): x is string => typeof x === "string" && x.trim() !== "")
+          : [];
+        return { ...g, values: values.length > 0 ? values : g.fallback };
+      } catch {
+        return { ...g, values: g.fallback };
+      }
+    }),
+  );
+  return {
+    groups: results.map(({ key, label, translate, values }) => ({
+      key,
+      label,
+      translate,
+      values,
+    })),
+  };
+}
+
+function typeOptionLabel(value: string, translate: boolean): string {
+  const lower = value.toLowerCase();
+  if (!translate) return value;
+  const it = TYPE_ITALIAN[lower];
+  return it ? `${it} (${lower})` : value;
+}
 
 const ORDER_OPTIONS: { v: SearchOrder; l: string }[] = [
   { v: "edhrec", l: "Pertinenza EDHREC" },
@@ -678,6 +906,16 @@ function AdvancedModal({
   onSearch: (f: SearchFilters) => void;
 }): JSX.Element {
   const [f, setF] = useState<SearchFilters>({ ...EMPTY_FILTERS });
+  const [showLegend, setShowLegend] = useState(false);
+  /** Cataloghi Scryfall (tipi/supertype/sottotipi): fallback locale finché non arrivano. */
+  const typeCatalogQuery = useQuery({
+    queryKey: ["scryfall-type-catalog"],
+    queryFn: ({ signal }) => fetchTypeCatalog(signal),
+    staleTime: 24 * 60 * 60 * 1000,
+    gcTime: 24 * 60 * 60 * 1000,
+    retry: 0,
+  });
+  const typeCatalog = typeCatalogQuery.data ?? fallbackCatalog();
   const set = (patch: Partial<SearchFilters>): void => setF((prev) => ({ ...prev, ...patch }));
 
   const toggleIn = (key: "colors" | "identity", c: string): void =>
@@ -788,17 +1026,75 @@ function AdvancedModal({
         data-testid="adv-modal"
         className="max-h-[85vh] w-full max-w-md overflow-auto rounded-lg thin-border panel p-3"
       >
-        <div className="mb-2 flex items-center justify-between">
+        <div className="mb-2 flex items-center justify-between gap-2">
           <h2 className="text-sm font-bold">Ricerca avanzata</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Chiudi ricerca avanzata"
-            className="thin-border panel-2 rounded px-2 py-1 text-xs"
-          >
-            ✕
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setShowLegend((v) => !v)}
+              aria-expanded={showLegend}
+              aria-controls="adv-legend"
+              aria-label="Legenda dei filtri"
+              title="Legenda dei filtri"
+              data-testid="adv-info"
+              className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
+                showLegend
+                  ? "bg-neutral-200 text-black"
+                  : "thin-border panel-2 text-neutral-300 hover:text-neutral-100"
+              }`}
+            >
+              i
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Chiudi ricerca avanzata"
+              className="thin-border panel-2 rounded px-2 py-1 text-xs"
+            >
+              ✕
+            </button>
+          </div>
         </div>
+        {showLegend && (
+          <div
+            id="adv-legend"
+            data-testid="adv-legend"
+            className="mb-3 rounded-lg panel-2 thin-border p-2.5 text-[11px] leading-relaxed text-neutral-300"
+          >
+            <p className="mb-1 text-xs font-semibold text-neutral-100">Legenda filtri</p>
+            <ul className="space-y-1">
+              <li>
+                <b className="text-neutral-100">Tipo carta (t:)</b> — tipo, supertype o sottotipo
+                della type line (es. Terra, Leggendario, Goblin). La lista usa i cataloghi Scryfall.
+              </li>
+              <li>
+                <b className="text-neutral-100">Colore carta (c:)</b> — il colore stampato della
+                carta. <span className="text-neutral-400">Karakas è incolore.</span>
+              </li>
+              <li>
+                <b className="text-neutral-100">Identità di colore (id:)</b> — i colori di mana e
+                abilità della carta. <span className="text-neutral-400">Karakas ha identità bianca (W).</span>
+              </li>
+              <li>
+                <b className="text-neutral-100">Solo legali Commander (f:commander)</b> — esclude le
+                carte bannate in Commander, tra cui Karakas: lascialo spento per cercarle.
+              </li>
+              <li>
+                <b className="text-neutral-100">Solo leggendari (t:legendary)</b> — supertype
+                Leggendario; combinato con Tipo «Terra» trova le terre leggendarie.
+              </li>
+              <li>
+                <b className="text-neutral-100">Colori Tutte / Una qualsiasi</b> — con più colori
+                selezionati: tutti insieme oppure almeno uno.
+              </li>
+            </ul>
+            <p className="mt-2 text-neutral-400">
+              Karakas: Tipo <b className="text-neutral-200">Terra</b>, Solo leggendari, Identità{" "}
+              <b className="text-neutral-200">W</b>, Nome <b className="text-neutral-200">Karakas</b>,
+              senza «Solo legali Commander».
+            </p>
+          </div>
+        )}
         <label className="mb-2 block text-xs text-neutral-400">Nome carta
           <input
             value={f.text}
@@ -828,22 +1124,28 @@ function AdvancedModal({
           />
         </label>
         <label className="mb-2 block text-xs text-neutral-400">Tipo carta
-          <input
+          <select
             value={f.type}
             onChange={(e) => set({ type: e.target.value })}
-            placeholder="es. creature (suggeriti sotto)"
             aria-label="Tipo carta"
             data-testid="adv-type"
-            list="adv-types"
-            className="thin-border panel-2 mt-0.5 w-full rounded px-2 py-1 text-xs text-neutral-100 placeholder:text-neutral-600"
-          />
-          <datalist id="adv-types">
-            {TYPE_SUGGESTIONS.map((t) => (
-              <option key={t} value={t} />
-            ))}
-          </datalist>
+            className="thin-border panel-2 mt-0.5 w-full rounded px-1.5 py-1 text-xs text-neutral-100"
+          >
+            <option value="">Qualsiasi tipo</option>
+            {typeCatalog.groups.map((g) =>
+              g.values.length === 0 ? null : (
+                <optgroup key={g.key} label={g.label}>
+                  {g.values.map((v) => (
+                    <option key={`${g.key}-${v}`} value={v.toLowerCase()}>
+                      {typeOptionLabel(v, g.translate)}
+                    </option>
+                  ))}
+                </optgroup>
+              ),
+            )}
+          </select>
         </label>
-        {colorRow("colors", "colorMode", "Colori", "adv-color")}
+        {colorRow("colors", "colorMode", "Colore carta", "adv-color")}
         {colorRow("identity", "identityMode", "Identità di colore", "adv-identity")}
         <div className="mb-2 grid grid-cols-2 gap-2">
           {opNum("mvOp", "mv", "Costo di mana (CMC)")}
@@ -903,13 +1205,17 @@ function AdvancedModal({
               <option value="desc">Decrescente</option>
             </select>
           </label>
-          <label className="flex items-end gap-2 pb-1 text-xs text-neutral-300">
+          <label
+            className="flex items-end gap-2 pb-1 text-xs text-neutral-300"
+            title="Aggiunge f:commander: esclude le carte bannate in Commander (es. Karakas)"
+          >
             <input
               type="checkbox"
               checked={f.commanderLegal}
               onChange={(e) => set({ commanderLegal: e.target.checked })}
+              data-testid="adv-commander-legal"
             />
-            Legali Commander
+            Solo legali Commander
           </label>
         </div>
         <label className="mb-3 flex items-center gap-2 text-xs text-neutral-300" title="Utile per cercare comandanti">
@@ -917,6 +1223,7 @@ function AdvancedModal({
             type="checkbox"
             checked={f.legendaryOnly}
             onChange={(e) => set({ legendaryOnly: e.target.checked })}
+            data-testid="adv-legendary"
           />
           Solo leggendari
         </label>

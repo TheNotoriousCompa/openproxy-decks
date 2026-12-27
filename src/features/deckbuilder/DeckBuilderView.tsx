@@ -369,6 +369,7 @@ export function DeckBuilderView(): JSX.Element {
               entry={searchHit ? hitAsEntry(searchHit) : null}
               meta={searchHit ? hitAsMeta(searchHit) : undefined}
               hideQty
+              showCollection
             />
           </aside>
         </div>

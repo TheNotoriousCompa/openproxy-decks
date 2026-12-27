@@ -14,8 +14,9 @@ import {
 } from "@/services/cardfinder";
 
 describe("buildSearchQuery", () => {
-  it("default = solo legali commander", () => {
-    expect(buildSearchQuery(EMPTY_FILTERS)).toBe("f:commander");
+  it("default = tutte le carte (nessun f:commander)", () => {
+    expect(buildSearchQuery(EMPTY_FILTERS)).toBe("");
+    expect(buildSearchQuery({ ...EMPTY_FILTERS, commanderLegal: true })).toBe("f:commander");
   });
   it("tipo + colori tutti + cmc + rarità", () => {
     const q = buildSearchQuery({
@@ -27,7 +28,7 @@ describe("buildSearchQuery", () => {
       mv: 3,
       rarity: "rare",
     });
-    expect(q).toBe("f:commander t:creature c:g c:r mv<=3 r:rare");
+    expect(q).toBe("t:creature c:g c:r mv<=3 r:rare");
   });
   it("colori any = OR, identità AND", () => {
     const q = buildSearchQuery({
@@ -37,11 +38,11 @@ describe("buildSearchQuery", () => {
       identity: ["R", "G"],
       identityMode: "all",
     });
-    expect(q).toBe("f:commander (c:w OR c:u) id:r id:g");
+    expect(q).toBe("(c:w OR c:u) id:r id:g");
   });
   it("incolori, set, costo mana, stats, oracolo", () => {
     expect(buildSearchQuery({ ...EMPTY_FILTERS, colors: ["C"], identity: ["C"] })).toBe(
-      "f:commander c:colorless id=colorless",
+      "c:colorless id=colorless",
     );
     expect(
       buildSearchQuery({
@@ -56,12 +57,38 @@ describe("buildSearchQuery", () => {
         loy: 3,
         oracle: "draw a card",
       }),
-    ).toBe("f:commander e:40k mana:{2}{G}{G} pow>=4 tou<=2 loy=3 o:\"draw a card\"");
+    ).toBe("e:40k mana:{2}{G}{G} pow>=4 tou<=2 loy=3 o:\"draw a card\"");
   });
   it("testo libero in coda, leggendari per comandanti", () => {
     expect(buildSearchQuery({ ...EMPTY_FILTERS, text: "dragon", legendaryOnly: true })).toBe(
-      "f:commander t:legendary (dragon)",
+      "t:legendary (dragon)",
     );
+    expect(
+      buildSearchQuery({ ...EMPTY_FILTERS, text: "dragon", legendaryOnly: true, commanderLegal: true }),
+    ).toBe("f:commander t:legendary (dragon)");
+  });
+  it("Karakas: terra leggendaria di identità W (incolore come carta), bannata in Commander", () => {
+    // Senza f:commander (default): Karakas compare.
+    expect(
+      buildSearchQuery({
+        ...EMPTY_FILTERS,
+        text: "Karakas",
+        type: "land",
+        legendaryOnly: true,
+        identity: ["W"],
+      }),
+    ).toBe("t:legendary t:land id:w (Karakas)");
+    // Con "Solo legali Commander" viene esclusa.
+    expect(
+      buildSearchQuery({
+        ...EMPTY_FILTERS,
+        commanderLegal: true,
+        text: "Karakas",
+        type: "land",
+        legendaryOnly: true,
+        identity: ["W"],
+      }),
+    ).toBe("f:commander t:legendary t:land id:w (Karakas)");
   });
 });
 

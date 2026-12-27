@@ -43,13 +43,15 @@ interface SheetStats {
   pages: number;
   /** copie non-token (i token sono conteggiati a parte) */
   cards: number;
+  /** copie nel main deck stampato (comandante accorpato al main) */
+  maindeck: number;
   decks: number;
   tokens: number;
 }
 
-/** Testo unico dell'overlay: pagine · carte · deck · token. */
-function sheetStatsText({ pages, cards, decks, tokens }: SheetStats): string {
-  return `${pages} ${pages === 1 ? "pagina" : "pagine"} · ${cards} ${cards === 1 ? "carta" : "carte"} · ${decks} deck · ${tokens} token`;
+/** Testo unico dell'overlay: pagine · carte · maindeck · deck · token. */
+function sheetStatsText({ pages, cards, maindeck, decks, tokens }: SheetStats): string {
+  return `${pages} ${pages === 1 ? "pagina" : "pagine"} · ${cards} ${cards === 1 ? "carta" : "carte"} · ${maindeck} maindeck · ${decks} deck · ${tokens} token`;
 }
 
 interface SheetsPreviewProps {
@@ -142,6 +144,7 @@ export function SheetsPreview({
   const stats: SheetStats = {
     pages: totalPages,
     cards: copies.length - tokenCopies,
+    maindeck: flow.counts.find((c) => c.zone === "main")?.copies ?? 0,
     decks: 1, // lo Studio stampa il deck attivo: un solo deck nel flusso
     tokens: tokenCopies,
   };
@@ -168,20 +171,8 @@ export function SheetsPreview({
       )}
       {!sheetError && copies.length > 0 && (
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <p className="text-xs text-neutral-400" aria-live="polite">
-            {totalPages} {totalPages === 1 ? "pagina" : "pagine"} · {copies.length} copie
-          </p>
-          {/* riepilogo per zona, come il breakdown del DeckBuilder: solo informativo */}
-          <p className="text-xs text-neutral-400" data-testid="sheet-zone-breakdown">
-            {flow.counts.map(({ zone, label, copies: n }) => (
-              <span key={zone} className="mr-2">
-                <b className="font-semibold text-neutral-100">{n}</b> {label}
-              </span>
-            ))}
-          </p>
-          <p className="text-[11px] text-neutral-500">
-            {flow.layout.cols}×{flow.layout.rows} per pagina
-          </p>
+          {/* niente testo sotto il titolo: il recap (pagine · carte · maindeck · deck · token)
+              sta nell'overlay della prima pagina; qui restano solo i comandi */}
           {hasAnyBack && (
             <div className="panel-2 thin-border flex rounded" role="group" aria-label="Lato anteprima">
               {(["front", "back"] as const).map((side) => (

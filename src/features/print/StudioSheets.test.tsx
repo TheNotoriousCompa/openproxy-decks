@@ -23,7 +23,7 @@ function card(name: string, zone: CardEntry["zone"], qty: number, imageFront?: s
 }
 
 describe("Studio: flusso continuo + chip di zona", () => {
-  it("riepilogo zone + 3x3 con artwork + celle cliccabili con stat", async () => {
+  it("overlay con maindeck + chip di zona + celle cliccabili con stat, senza testo sotto il titolo", async () => {
     useProjects.setState({ projects: [], activeId: "test-proj" });
     useDeck.getState().hydrate([
       ...Array.from({ length: 10 }, (_, i) => card(`Bolt ${i}`, "main", 1, "https://img/bolt.jpg")),
@@ -34,21 +34,20 @@ describe("Studio: flusso continuo + chip di zona", () => {
     render(<StudioView />, { wrapper });
 
     // flusso continuo: 11 main (comandante accorpato) + 2 side in 2 pagine piene
-    expect(screen.getByText("2 pagine · 13 copie")).toBeInTheDocument();
+    // Il recap sta solo nell'overlay della prima pagina; maindeck = main + comandante.
     expect(screen.getByTestId("sheet-stats-overlay")).toHaveTextContent(
-      "2 pagine · 13 carte · 1 deck · 0 token",
+      "2 pagine · 13 carte · 11 maindeck · 1 deck · 0 token",
     );
     expect(screen.getAllByTestId("sheet-stats-overlay")).toHaveLength(1);
-    const breakdown = screen.getByTestId("sheet-zone-breakdown");
-    expect(breakdown).toHaveTextContent("11 Main Deck");
-    expect(breakdown).toHaveTextContent("2 Sideboard");
+    // Niente testo di riepilogo sotto il titolo del progetto.
+    expect(screen.queryByText("2 pagine · 13 copie")).toBeNull();
+    expect(screen.queryByTestId("sheet-zone-breakdown")).toBeNull();
+    expect(screen.queryByText(/per pagina/)).toBeNull();
     // niente più sezioni per zona: i chip segnano solo l'inizio di ogni gruppo
     expect(screen.queryByTestId("sheet-label-main")).toBeNull();
     expect(screen.getByTestId("sheet-zone-main")).toHaveTextContent("Main Deck");
     expect(screen.getByTestId("sheet-zone-side")).toHaveTextContent("Sideboard");
     expect(screen.queryByTestId("sheet-zone-tokens")).toBeNull();
-    // 3x3 reale (bleed 1 = default Studio)
-    expect(screen.getByText(/3×3 per pagina/)).toBeInTheDocument();
     // artwork presente nelle celle + chip DPI target (browser: non misurato)
     const imgs = screen.getAllByRole("img", { hidden: true });
     expect(imgs.length).toBeGreaterThan(0);

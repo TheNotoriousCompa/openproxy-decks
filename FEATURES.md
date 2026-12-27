@@ -89,10 +89,19 @@ Pannello destro **Ricerca stile Moxfield**: barra rapida ("Cerca e aggiungi…",
 `/` per il focus, Invio per cercare) + link Ricerca avanzata · Consigliati ·
 Sintassi. Tab **Consigliati**: **Top 100 per rank EDHREC** nei colori del
 comandante (identità rispettata, incolori inclusi, terre in fondo, badge #rank
-e quick-add). **Ricerca avanzata** in modale: nome, set, testo oracolo, tipo,
-colori e identità (tutte/una qualsiasi), CMC/costo/forza/costituzione/fedeltà
-con operatori, rarità, ordine e direzione — convertiti in sintassi Scryfall.
-Preview rapida su hover, quick-add +.
+e quick-add). **Ricerca avanzata** in modale: nome, set, testo oracolo, **tipo da
+select completa** (tipi, supertype e sottotipi dai cataloghi Scryfall), colore
+carta e identità di colore (tutte/una qualsiasi, con legenda), CMC/costo/forza/
+costituzione/fedeltà con operatori, rarità, ordine e direzione — convertiti in
+sintassi Scryfall. Bottone **i** con **legenda** dei filtri (differenza colore
+carta/identità, tipo, legalità Commander). Di default cerca **tutte le carte**,
+anche le bannate in Commander come Karakas; «Solo legali Commander» aggiunge
+`f:commander`.
+Preview rapida su hover, quick-add +. **Stato in collezione** su ogni
+risultato (ricerca rapida, avanzata e Consigliati): badge verde "✓ collezione"
+(con ×N copie) se possiedi la stessa stampa, ambra "✓ altra stampa" se la carta
+è in collezione solo in un altro set; l'anteprima grande mostra anche "Non in
+collezione".
 Vista **Testo**: lista con MPC ID modificabile (Unisci/Sostituisci, copia,
 ricarica) per incollare liste esterne con `(mpc:ID)`; chip `mpc:…` con copia
 anche in griglia/lista.
@@ -103,11 +112,12 @@ Vista a tre colonne ridimensionabili, senza deck builder: import a sinistra
 (ricerca + link Moxfield/Archidekt + decklist + MPC XML + custom upload),
 **fogli di stampa al centro** in flusso continuo (ordine main → … → token,
 comandante accorpato al main, pagine sempre piene: solo l'ultima può restare
-corta) con **riepilogo copie per zona** in alto e **chip di zona semi-trasparenti**
-sulla prima carta di ogni gruppo (solo informativi), celle con artwork vero
+corta) con **chip di zona semi-trasparenti** sulla prima carta di ogni gruppo
+(solo informativi; niente testo di riepilogo sotto il titolo del progetto: in
+alto restano solo Zoom e Fronte/Retro), celle con artwork vero
 **cliccabili** (aprono il print-picker, scope singola copia) e **chip stat**
 (DPI misurati con dot qualità, o DPI target), **overlay statistiche** sulla
-prima pagina (pagine · carte · deck · token; solo a schermo, mai nel PDF),
+prima pagina (pagine · carte · maindeck · deck · token; solo a schermo, mai nel PDF),
 print builder a destra
 (preset + personalizza + export), riepilogo voci/copie + Svuota/Esporta in fondo
 alla colonna import.

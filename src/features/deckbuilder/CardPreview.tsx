@@ -4,6 +4,8 @@ import { useDebounced } from "@/hooks/useDebounced";
 import { useCardDetails } from "@/services/carddetails";
 import { refOf } from "@/lib/cardmetaCache";
 import { prettyManaCost } from "@/lib/scryart";
+import { collectionKey } from "@/lib/collection";
+import { useCollection } from "@/stores/collection";
 import type { CardMeta } from "@/services/cardfinder";
 import type { CardEntry } from "@/types";
 
@@ -18,15 +20,19 @@ export function CardPreview({
   meta,
   zoneLabel,
   hideQty = false,
+  showCollection = false,
 }: {
   entry: CardEntry | null;
   meta?: CardMeta;
   zoneLabel?: string;
   /** true nei risultati di ricerca (non è una voce del mazzo) */
   hideQty?: boolean;
+  /** mostra lo stato in collezione (anteprima dei risultati di ricerca) */
+  showCollection?: boolean;
 }): JSX.Element {
   const debounced = useDebounced(entry, 140);
   const details = useCardDetails(debounced ? refOf(debounced) : null);
+  const collectEntries = useCollection((s) => s.entries);
 
   if (!entry) {
     return (
@@ -48,6 +54,16 @@ export function CardPreview({
         ? `Fedeltà ${details.loyalty}`
         : "";
   const oracle = details?.oracleText;
+  // Stato in collezione (stampa esatta per nome+set+numero; altrimenti altre stampe).
+  const exactOwned = collectEntries.find(
+    (e) => e.key === collectionKey(entry.name, entry.setCode, entry.collectorNumber),
+  )?.qty ?? 0;
+  const otherOwned =
+    exactOwned === 0
+      ? collectEntries
+          .filter((e) => e.name.trim().toLowerCase() === entry.name.trim().toLowerCase())
+          .reduce((n, e) => n + e.qty, 0)
+      : 0;
 
   return (
     <div className="panel-2 thin-border shrink-0 rounded-xl p-3" data-testid="db-card-preview">
@@ -94,6 +110,20 @@ export function CardPreview({
           )}
           {price && <span>{price}</span>}
         </p>
+        {showCollection && (
+          <p
+            data-testid="db-preview-owned"
+            className={`mt-1 text-[11px] font-semibold ${
+              exactOwned > 0 ? "text-green-400" : otherOwned > 0 ? "text-amber-300" : "text-neutral-500"
+            }`}
+          >
+            {exactOwned > 0
+              ? `✓ In collezione${exactOwned > 1 ? ` · ${exactOwned} copie` : ""}`
+              : otherOwned > 0
+                ? `✓ In collezione in un'altra stampa (${otherOwned} ${otherOwned === 1 ? "copia" : "copie"})`
+                : "Non in collezione"}
+          </p>
+        )}
         {details?.artist && <p className="mt-0.5 text-[10px] text-neutral-500">Ill. {details.artist}</p>}
       </div>
     </div>

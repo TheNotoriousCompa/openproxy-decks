@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { SearchPanel } from "@/features/deckbuilder/SearchPanel";
 import { useDeck } from "@/stores/deck";
+import { useCollection } from "@/stores/collection";
+import { collectionKey } from "@/lib/collection";
 import { useProjects } from "@/stores/projects";
 import { DEFAULT_PRINT } from "@/stores/print";
 
@@ -77,6 +79,78 @@ describe("SearchPanel", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     useProjects.setState({ projects: [], activeId: null });
+    useCollection.setState({ entries: [], loaded: true, loading: false });
+  });
+
+  /** Voce di collezione per una stampa (chiave derivata come in produzione). */
+  function owned(name: string, setCode: string, collectorNumber: string, qty = 1) {
+    return {
+      key: collectionKey(name, setCode, collectorNumber),
+      name,
+      setCode,
+      collectorNumber,
+      qty,
+      addedAt: "",
+    };
+  }
+
+  it("risultati: badge 'in collezione' per stampa esatta, 'altra stampa' se solo altro set", async () => {
+    seedCommander();
+    useCollection.setState({
+      entries: [
+        owned("Dragon A", "ltr", "1", 2), // stampa esatta del risultato x1
+        owned("Zombie C", "neo", "7", 1), // stessa carta di x3, ma altra stampa
+      ],
+      loaded: true,
+      loading: false,
+    });
+    render(<SearchPanel />, { wrapper });
+    fireEvent.change(screen.getByTestId("cf-text"), { target: { value: "dragon" } });
+    fireEvent.click(screen.getByTestId("cf-search"));
+    const tile = await screen.findByTestId("hit-x1", {}, { timeout: 4000 });
+    // badge sulla tile: stampa esatta con quantità
+    expect(screen.getByTestId("hit-owned-x1")).toHaveTextContent("✓ collezione ×2");
+    expect(tile).toContainElement(screen.getByTestId("hit-owned-x1"));
+    // carta posseduta solo in un'altra stampa: badge ambra
+    expect(screen.getByTestId("hit-owned-other-x3")).toHaveTextContent("✓ altra stampa");
+    expect(screen.queryByTestId("hit-owned-x3")).toBeNull();
+    // non posseduta: nessun badge
+    expect(screen.queryByTestId("hit-owned-x2")).toBeNull();
+    expect(screen.queryByTestId("hit-owned-other-x2")).toBeNull();
+    // preview inline: stato in collezione della carta in evidenza
+    expect(screen.getByTestId("hit-preview-owned")).toHaveTextContent("✓ In collezione · 2 copie");
+  });
+
+  it("ricerca avanzata: i risultati mostrano lo stato in collezione", async () => {
+    seedCommander();
+    useCollection.setState({
+      entries: [owned("Dragon A", "ltr", "1", 1)],
+      loaded: true,
+      loading: false,
+    });
+    render(<SearchPanel />, { wrapper });
+    fireEvent.click(screen.getByText("Ricerca avanzata"));
+    fireEvent.change(screen.getByTestId("adv-type"), { target: { value: "creature" } });
+    fireEvent.click(screen.getByTestId("adv-search"));
+    await screen.findByTestId("hit-x1", {}, { timeout: 4000 });
+    expect(screen.getByTestId("hit-owned-x1")).toHaveTextContent("✓ collezione");
+    expect(screen.getByTestId("hit-owned-x1")).not.toHaveTextContent("×");
+    expect(screen.queryByTestId("hit-owned-x2")).toBeNull();
+  });
+
+  it("consigliati: badge in collezione anche nella Top EDHREC", async () => {
+    seedCommander();
+    useCollection.setState({
+      entries: [owned("Dragon A", "ltr", "1", 3), owned("Elf B", "mom", "5", 1)],
+      loaded: true,
+      loading: false,
+    });
+    render(<SearchPanel />, { wrapper });
+    fireEvent.click(screen.getByRole("tab", { name: "Consigliati" }));
+    await screen.findByTestId("hit-x1", {}, { timeout: 3000 });
+    expect(screen.getByTestId("hit-owned-x1")).toHaveTextContent("✓ collezione ×3");
+    // Elf B è nella Top ma in un'altra stampa
+    expect(screen.getByTestId("hit-owned-other-x2")).toHaveTextContent("✓ altra stampa");
   });
 
   it("fuori Commander: niente scheda Consigliati né zona Commander nel menu +", async () => {
@@ -209,7 +283,8 @@ describe("SearchPanel", () => {
     expect(await screen.findByTestId("hit-x1", {}, { timeout: 4000 })).toBeInTheDocument();
     const calls = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls.map((c) => c[0] ?? "");
     const searchCall = calls.find((u) => u.includes("/cards/search")) ?? "";
-    expect(searchCall).toContain("f%3Acommander");
+    expect(searchCall).not.toContain("f%3Acommander");
+    expect(searchCall).toContain("q=dragon");
     expect(searchCall).toContain("order=edhrec");
   });
 
@@ -219,6 +294,9 @@ describe("SearchPanel", () => {
 
     fireEvent.click(screen.getByText("Ricerca avanzata"));
     expect(screen.getByTestId("adv-modal")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("adv-info"));
+    expect(screen.getByTestId("adv-legend")).toHaveTextContent(/Colore carta/i);
+    expect(screen.getByTestId("adv-legend")).toHaveTextContent(/Karakas/);
     fireEvent.change(screen.getByTestId("adv-type"), { target: { value: "creature" } });
     fireEvent.click(screen.getByTestId("adv-color-R"));
     fireEvent.click(screen.getByTestId("adv-color-G"));
@@ -230,5 +308,25 @@ describe("SearchPanel", () => {
     expect(searchCall).toContain("t%3Acreature");
     expect(searchCall).toContain("c%3Ar");
     expect(searchCall).toContain("c%3Ag");
+    expect(searchCall).not.toContain("f%3Acommander");
+  });
+
+  it("ricerca avanzata: trova Karakas (terra leggendaria, identità W, bannata in Commander)", async () => {
+    seedCommander();
+    render(<SearchPanel />, { wrapper });
+    fireEvent.click(screen.getByText("Ricerca avanzata"));
+    fireEvent.change(screen.getByTestId("adv-text"), { target: { value: "Karakas" } });
+    fireEvent.change(screen.getByTestId("adv-type"), { target: { value: "land" } });
+    fireEvent.click(screen.getByTestId("adv-legendary"));
+    fireEvent.click(screen.getByTestId("adv-identity-W"));
+    fireEvent.click(screen.getByTestId("adv-search"));
+    expect(await screen.findByTestId("hit-x1", {}, { timeout: 4000 })).toBeInTheDocument();
+    const calls = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls.map((c) => c[0] ?? "");
+    const searchCall = calls.filter((u) => u.includes("/cards/search")).pop() ?? "";
+    expect(searchCall).toContain("t%3Alegendary");
+    expect(searchCall).toContain("t%3Aland");
+    expect(searchCall).toContain("id%3Aw");
+    expect(searchCall).toContain("Karakas");
+    expect(searchCall).not.toContain("f%3Acommander");
   });
 });

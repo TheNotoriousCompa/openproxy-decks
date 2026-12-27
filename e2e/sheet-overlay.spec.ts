@@ -71,8 +71,10 @@ test("anteprima fogli: overlay statistiche solo sulla prima pagina", async ({ pa
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 30000 });
 
   const overlay = page.getByTestId("sheet-stats-overlay");
-  await expect(overlay).toHaveText("2 pagine · 13 carte · 1 deck · 3 token", { timeout: 15000 });
+  await expect(overlay).toHaveText("2 pagine · 13 carte · 11 maindeck · 1 deck · 3 token", { timeout: 15000 });
   await expect(overlay).toHaveCount(1);
+  // Niente riepilogo testuale sotto il titolo del progetto.
+  await expect(page.getByTestId("sheet-zone-breakdown")).toHaveCount(0);
 
   await page.screenshot({ path: "C:/Users/win7/AppData/Local/Temp/opencode/shots/e2e-sheet-overlay.png" });
 
@@ -82,7 +84,7 @@ test("anteprima fogli: overlay statistiche solo sulla prima pagina", async ({ pa
   await expect(includeTokens).toBeChecked();
   await includeTokens.uncheck();
   await page.getByRole("button", { name: "Applica" }).click();
-  await expect(overlay).toHaveText("2 pagine · 13 carte · 1 deck · 0 token");
+  await expect(overlay).toHaveText("2 pagine · 13 carte · 11 maindeck · 1 deck · 0 token");
   await page.screenshot({ path: "C:/Users/win7/AppData/Local/Temp/opencode/shots/e2e-sheet-no-tokens.png" });
 
   expect(errors, JSON.stringify(errors)).toEqual([]);
