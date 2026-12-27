@@ -1,6 +1,7 @@
 import { create } from "zustand";
-import type { CardEntry, Zone } from "@/types";
+import type { CardEntry, DeckSort, Zone } from "@/types";
 import { extractSetInfo } from "@/lib/decklist";
+import { sortDeckEntries } from "@/lib/decksort";
 
 export type DeckView = "grid" | "list" | "compact" | "stack" | "print";
 
@@ -14,10 +15,10 @@ interface DeckState {
   future: Snapshot[];
   view: DeckView;
   zoneFilter: Zone | "all";
-  sortBy: "order" | "name" | "zone" | "qty";
+  sortBy: DeckSort;
 
   /** Sostituisce l'intero deck (es. cambio progetto) senza intasare undo. */
-  hydrate: (deck: CardEntry[]) => void;
+  hydrate: (deck: CardEntry[], opts?: { sortBy?: DeckSort }) => void;
   push: (fn: (deck: CardEntry[]) => CardEntry[]) => void;
 
   add: (entry: Omit<CardEntry, "id" | "sortOrder">) => string;
@@ -79,7 +80,7 @@ export const useDeck = create<DeckState>()((set, get) => ({
   zoneFilter: "all",
   sortBy: "order",
 
-  hydrate: (deck) => set({ deck, past: [], future: [] }),
+  hydrate: (deck, opts) => set({ deck, past: [], future: [], sortBy: opts?.sortBy ?? "order" }),
 
   push: (fn) =>
     set((s) => {
@@ -279,7 +280,7 @@ export function isCommander(c: Pick<CardEntry, "commander" | "zone">): boolean {
 }
 
 /** Selettore: deck filtrato + ordinato per la vista. Solo app (mai in export/PDF). */
-export function visibleDeck(deck: CardEntry[], zone: Zone | "all", sortBy: DeckState["sortBy"]): CardEntry[] {
+export function visibleDeck(deck: CardEntry[], zone: Zone | "all", sortBy: DeckSort | "zone"): CardEntry[] {
   const filtered = zone === "all" ? [...deck] : deck.filter((c) => c.zone === zone);
   switch (sortBy) {
     case "name":
@@ -288,6 +289,8 @@ export function visibleDeck(deck: CardEntry[], zone: Zone | "all", sortBy: DeckS
       return filtered.sort((a, b) => a.zone.localeCompare(b.zone) || a.sortOrder - b.sortOrder);
     case "qty":
       return filtered.sort((a, b) => b.qty - a.qty);
+    case "colorCmc":
+      return sortDeckEntries(filtered, "colorCmc");
     default:
       // ordine default: il comandante sempre in cima, poi sortOrder
       return filtered.sort(

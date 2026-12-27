@@ -6,6 +6,7 @@ import { edhrecCommanderUrl } from "@/lib/edhrec";
 import { isMassLandDenial, computeBracket, BRACKET_LABEL } from "@/lib/bracket";
 import { findMeta } from "@/lib/cardmetaCache";
 import { useCardMeta } from "@/hooks/useCardTypes";
+import { useCommanderEnabled } from "@/hooks/useDeckProfile";
 import {
   buildSearchQuery,
   EMPTY_FILTERS,
@@ -46,6 +47,7 @@ export function SearchPanel({
   const [search, setSearch] = useState<ActiveSearch | null>(null);
   const [advOpen, setAdvOpen] = useState(false);
   const quickRef = useRef<HTMLInputElement>(null);
+  const commanderEnabled = useCommanderEnabled();
 
   // "/" focalizza la ricerca (come Moxfield), salvo mentre si digita altrove
   useEffect(() => {
@@ -60,6 +62,12 @@ export function SearchPanel({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // I Consigliati EDHREC richiedono un comandante: fuori dai mazzi Commander
+  // la scheda sparisce e si torna alla ricerca.
+  useEffect(() => {
+    if (!commanderEnabled && activeTab === "recs") setActiveTab("results");
+  }, [commanderEnabled, activeTab]);
 
   const runQuick = (): void => {
     const text = quick.trim();
@@ -128,12 +136,12 @@ export function SearchPanel({
         </div>
         <div className="mt-4 flex gap-5 thin-border-b" role="tablist" aria-label="Pannello ricerca">
           {stab("adv", "Ricerca avanzata", "adv-open")}
-          {stab("recs", "Consigliati")}
+          {commanderEnabled && stab("recs", "Consigliati")}
           {stab("syntax", "Sintassi")}
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-4 pt-3" data-testid="search-scroll">
-        {activeTab === "recs" ? (
+        {activeTab === "recs" && commanderEnabled ? (
           <RecsTab large={standalone} onHover={onHover} />
         ) : activeTab === "syntax" ? (
           <SyntaxTab />
@@ -198,6 +206,8 @@ function ZoneAddMenu({
   onPick: (zone: Zone) => void;
   onClose: () => void;
 }): JSX.Element {
+  const commanderEnabled = useCommanderEnabled();
+  const zones = ADD_ZONES.filter((z) => commanderEnabled || z !== "commander");
   const left = Math.max(4, Math.min(x, window.innerWidth - 184));
   const top = Math.max(4, Math.min(y, window.innerHeight - 300));
   useEffect(() => {
@@ -219,7 +229,7 @@ function ZoneAddMenu({
         style={{ left, top }}
       >
         <p className="truncate px-2 py-1 text-[11px] font-bold text-neutral-400">Aggiungi a…</p>
-        {ADD_ZONES.map((z) => (
+        {zones.map((z) => (
           <button
             key={z}
             type="button"

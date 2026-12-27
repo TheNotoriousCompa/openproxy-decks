@@ -19,6 +19,7 @@ import { useTokenBoardFix } from "@/hooks/useTokenBoardFix";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/services/queryClient";
 import { backend, readManifestBackup, shouldRestoreBackup } from "@/services/backend";
+import { sortOfManifest } from "@/lib/deckformats";
 import { useUpdater } from "@/stores/updater";
 
 export function App(): JSX.Element {
@@ -51,12 +52,12 @@ export function App(): JSX.Element {
           useProjects.setState((s) => ({
             projects: s.projects.map((x) => (x.id === rescued.id ? rescued : x)),
           }));
-          useDeck.getState().hydrate(backup.manifest.deck);
+          useDeck.getState().hydrate(backup.manifest.deck, { sortBy: sortOfManifest(backup.manifest) });
           usePrint.getState().hydrate(backup.manifest.print);
           void backend.saveManifest(rescued).catch(() => undefined);
           return;
         }
-        useDeck.getState().hydrate(active.manifest.deck);
+        useDeck.getState().hydrate(active.manifest.deck, { sortBy: sortOfManifest(active.manifest) });
         usePrint.getState().hydrate(active.manifest.print);
       }
     })();
@@ -121,6 +122,9 @@ export function App(): JSX.Element {
               includeTokens: usePrint.getState().includeTokens ?? true,
               backImage: usePrint.getState().backImage,
             },
+            kind: p.manifest.kind ?? "deck",
+            format: p.manifest.format ?? "commander",
+            sortBy: useDeck.getState().sortBy,
           },
         };
         useProjects.setState((s) => ({

@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { SearchPanel } from "@/features/deckbuilder/SearchPanel";
 import { useDeck } from "@/stores/deck";
+import { useProjects } from "@/stores/projects";
+import { DEFAULT_PRINT } from "@/stores/print";
 
 function wrapper({ children }: { children: ReactNode }): JSX.Element {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -74,6 +76,37 @@ describe("SearchPanel", () => {
   });
   afterEach(() => {
     vi.unstubAllGlobals();
+    useProjects.setState({ projects: [], activeId: null });
+  });
+
+  it("fuori Commander: niente scheda Consigliati né zona Commander nel menu +", async () => {
+    seedCommander();
+    useProjects.setState({
+      projects: [
+        {
+          id: "p-std",
+          name: "Standard",
+          created_at: "",
+          updated_at: "",
+          manifest: {
+            version: 1,
+            deck: useDeck.getState().deck,
+            print: { ...DEFAULT_PRINT, guides: { ...DEFAULT_PRINT.guides } },
+            kind: "deck",
+            format: "standard",
+          },
+        },
+      ],
+      activeId: "p-std",
+    });
+    render(<SearchPanel standalone />, { wrapper });
+    expect(screen.queryByRole("tab", { name: "Consigliati" })).toBeNull();
+    fireEvent.change(screen.getByTestId("cf-text"), { target: { value: "dragon" } });
+    fireEvent.click(screen.getByTestId("cf-search"));
+    const tile = await screen.findByTestId("hit-x1", {}, { timeout: 4000 });
+    fireEvent.click(tile.querySelector('[data-testid="hit-add-menu-x1"]') as HTMLElement);
+    expect(screen.queryByTestId("hit-add-zone-commander")).toBeNull();
+    expect(screen.getByTestId("hit-add-zone-main")).toBeInTheDocument();
   });
 
   it("consigliati: tab dedicata, filtra per identità, terre in fondo, quick-add", async () => {

@@ -8,16 +8,23 @@ import { usePrint } from "@/stores/print";
 import { useUi } from "@/stores/ui";
 import { backend } from "@/services/backend";
 import { MoxfieldProfileImport } from "@/components/LeftPanel";
-import { batchCounts, buildMergedCards, exportMergedPdf } from "@/features/print/batchExport";
+import { batchCounts, buildMergedCards, exportMergedPdf, sortProjectForExport } from "@/features/print/batchExport";
 import { useExportJob } from "@/stores/exportJob";
 import { open as openPath } from "@tauri-apps/plugin-shell";
 import { consolidateItems } from "@/lib/collection";
 import type { CollectionItem } from "@/lib/collection";
 import { ensureActiveTokenBoardFixed } from "@/hooks/useTokenBoardFix";
 import { fixProjectsTokensBoard } from "@/services/zonefix";
+import { resolveMissingMetas } from "@/services/cardmeta";
+import { cachedMeta, refOf } from "@/lib/cardmetaCache";
+import { DECK_FORMATS, profileOfManifest, sortOfManifest } from "@/lib/deckformats";
 import type { Project } from "@/types";
 
-const schema = z.object({ name: z.string().trim().min(1, "Nome richiesto").max(120) });
+const schema = z.object({
+  name: z.string().trim().min(1, "Nome richiesto").max(120),
+  kind: z.enum(["deck", "upgrade"]),
+  format: z.enum(["commander", "standard", "pioneer", "modern", "legacy", "vintage", "pauper", "other"]),
+});
 type Form = z.infer<typeof schema>;
 
 const COPY_OPTIONS = [1, 2, 4];
@@ -37,12 +44,17 @@ export function ProjectsView(): JSX.Element {
   const duplicate = useProjects((s) => s.duplicate);
   const remove = useProjects((s) => s.remove);
   const activeId = useProjects((s) => s.activeId);
+  const fullProjects = useProjects((s) => s.projects);
   const setActive = useProjects((s) => s.setActive);
   const getFull = useProjects((s) => s.getFull);
   const hydrate = useDeck((s) => s.hydrate);
   const hydratePrint = usePrint((s) => s.hydrate);
   const goStudio = useUi((s) => s.setTab);
-  const { register, handleSubmit, reset, formState } = useForm<Form>({ resolver: zodResolver(schema) });
+  const { register, handleSubmit, reset, formState, watch } = useForm<Form>({
+    resolver: zodResolver(schema),
+    defaultValues: { kind: "deck", format: "commander" },
+  });
+  const kind = watch("kind");
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [copies, setCopies] = useState(1);
@@ -68,7 +80,7 @@ export function ProjectsView(): JSX.Element {
     try {
       const p = await getFull(id);
       setActive(id);
-      hydrate(p.manifest.deck);
+      hydrate(p.manifest.deck, { sortBy: sortOfManifest(p.manifest) });
       hydratePrint(p.manifest.print);
       goStudio("studio");
     } catch {
@@ -128,8 +140,15 @@ export function ProjectsView(): JSX.Element {
     try {
       // Board Token ripulito prima dell'unione (una volta per progetto)
       const { fixed } = await fixTokensOf(ids);
+      // Ordine di ogni progetto (es. Pacchi upgrade: Colore + mana value) anche nel PDF unito.
+      const needColor = fixed.filter((p) => sortOfManifest(p.manifest) === "colorCmc");
+      if (needColor.length > 0) {
+        const refs = needColor.flatMap((p) => p.manifest.deck.map((c) => refOf(c)));
+        await resolveMissingMetas(refs, new AbortController().signal).catch(() => undefined);
+      }
+      const ordered = fixed.map((p) => sortProjectForExport(p, (c) => cachedMeta(refOf(c))));
       const values = usePrint.getState();
-      const { cards, noArt } = buildMergedCards(fixed, {
+      const { cards, noArt } = buildMergedCards(ordered, {
         includeConsidering: values.includeConsidering ?? true,
         includeTokens: values.includeTokens ?? true,
         copies,
@@ -221,33 +240,75 @@ export function ProjectsView(): JSX.Element {
         </div>
       </div>
 
-      <div className="mb-5 grid gap-2 sm:grid-cols-[1fr_240px]">
-        <form
-          onSubmit={handleSubmit(async (v) => {
-            const p = await create(v.name);
-            hydrate([]);
-            setActive(p.id);
-            goStudio("studio");
-            reset();
-          })}
-          className="flex gap-2"
-        >
-          <input
-            {...register("name")}
-            placeholder="Nuovo progetto…"
-            aria-label="Nome nuovo progetto"
-            className="panel-2 thin-border min-w-0 flex-1 rounded-lg px-3 py-2.5 text-sm"
-          />
-          <button type="submit" className="shrink-0 rounded-lg bg-neutral-200 px-5 py-2.5 text-sm font-semibold text-black">
-            Crea
-          </button>
-        </form>
+      <div className="mb-5 grid items-start gap-2 sm:grid-cols-[1fr_240px]">
+        <div className="panel-2 thin-border rounded-xl p-3">
+          <form
+            onSubmit={handleSubmit(async (v) => {
+              const p = await create(v.name, {
+                kind: v.kind,
+                format: v.kind === "deck" ? v.format : "other",
+              });
+              hydrate([], { sortBy: sortOfManifest(p.manifest) });
+              setActive(p.id);
+              goStudio("studio");
+              reset();
+            })}
+            className="flex flex-wrap items-end gap-2"
+          >
+            <label className="min-w-[180px] flex-1 text-[11px] text-neutral-400">
+              Nome
+              <input
+                {...register("name")}
+                placeholder={kind === "upgrade" ? "Nome lista…" : "Nuovo progetto…"}
+                aria-label="Nome nuovo progetto"
+                className="panel-2 thin-border mt-1 w-full rounded-lg px-3 py-2.5 text-sm"
+              />
+            </label>
+            <label className="text-[11px] text-neutral-400">
+              Tipo
+              <select
+                {...register("kind")}
+                aria-label="Tipo progetto"
+                data-testid="project-kind"
+                className="panel-2 thin-border mt-1 block rounded-lg px-2 py-2.5 text-xs"
+              >
+                <option value="deck">Mazzo</option>
+                <option value="upgrade">Lista</option>
+              </select>
+            </label>
+            {kind === "deck" && (
+              <label className="text-[11px] text-neutral-400">
+                Formato
+                <select
+                  {...register("format")}
+                  aria-label="Formato mazzo"
+                  data-testid="project-format"
+                  className="panel-2 thin-border mt-1 block rounded-lg px-2 py-2.5 text-xs"
+                >
+                  {DECK_FORMATS.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <button type="submit" className="rounded-lg bg-neutral-200 px-5 py-2.5 text-sm font-semibold text-black">
+              Crea
+            </button>
+          </form>
+          {kind === "upgrade" && (
+            <p className="mt-2 text-[11px] text-neutral-400">
+              Lista autonoma (upgrade, carte extra, ecc.): ordinata di default per Colore + mana value, senza comandante.
+            </p>
+          )}
+        </div>
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Cerca progetti…"
           aria-label="Cerca progetti"
-          className="panel-2 thin-border rounded-lg px-3 py-2.5 text-sm"
+          className="panel-2 thin-border self-start rounded-lg px-3 py-2.5 text-sm"
         />
       </div>
       {formState.errors.name && <p className="mb-3 text-xs text-red-400">{formState.errors.name.message}</p>}
@@ -352,6 +413,8 @@ export function ProjectsView(): JSX.Element {
         {summaries.map((p) => {
           const active = activeId === p.id;
           const checked = selected.has(p.id);
+          const full = fullProjects.find((x) => x.id === p.id);
+          const prof = full ? profileOfManifest(full.manifest) : null;
           return (
             <li
               key={p.id}
@@ -372,6 +435,15 @@ export function ProjectsView(): JSX.Element {
                     {active && (
                       <span className="rounded bg-neutral-200 px-1.5 py-px text-[10px] font-bold uppercase text-black">
                         Attivo
+                      </span>
+                    )}
+                    {prof && (prof.kind === "upgrade" || prof.format !== "commander") && (
+                      <span
+                        className="rounded-full panel thin-border px-2 py-0.5 text-[10px] text-neutral-400"
+                        title={prof.hint}
+                        data-testid={`project-badge-${p.id}`}
+                      >
+                        {prof.label}
                       </span>
                     )}
                   </div>
@@ -497,7 +569,7 @@ function ProjectAssetsRow({ id, name }: { id: string; name: string }): JSX.Eleme
         updated_at: new Date().toISOString(),
         manifest: { ...full.manifest, deck },
       });
-      if (activeId === id) useDeck.getState().hydrate(deck);
+      if (activeId === id) useDeck.getState().hydrate(deck, { sortBy: sortOfManifest(full.manifest) });
       setInfo({ asset_count: 0, asset_bytes: 0 });
       setStatus(`Svuotato: ${res.removed} file, liberati ${formatBytes(res.freed_bytes)}. Riscarica con Importa (Scarica artwork).`);
       void loadSummaries(true);

@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { printZoneOf } from "@/features/print/printModel";
+import { sortOfManifest } from "@/lib/deckformats";
+import { sortDeckEntries, type SortMetaLookup } from "@/lib/decksort";
 import type { CardEntry, PrintSettings, Project } from "@/types";
 
 /** Riga carta per `export_pdf` (stesso shape usato dallo Studio). */
@@ -148,6 +150,23 @@ export async function exportMergedPdf(opts: {
     verify = null;
   }
   return { res, dir: outDir, verify };
+}
+
+/**
+ * Copia del progetto con il deck ordinato secondo `sortOfManifest` (la stessa
+ * lista che si vede nel DeckBuilder): usata dall'export unito per rispettare
+ * l'ordine Colore + mana value di ogni progetto.
+ */
+export function sortProjectForExport(project: Project, metaOf: SortMetaLookup): Project {
+  const sort = sortOfManifest(project.manifest);
+  if (sort === "order") return project;
+  return {
+    ...project,
+    manifest: {
+      ...project.manifest,
+      deck: sortDeckEntries(project.manifest.deck, sort, metaOf),
+    },
+  };
 }
 
 /** Riga sintetica per i riepiloghi: quante copie porta ogni progetto. */

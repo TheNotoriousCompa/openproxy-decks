@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   useForm,
   type UseFormHandleSubmit,
@@ -15,7 +15,10 @@ import { useProjects } from "@/stores/projects";
 import { printSettingsSchema } from "@/lib/schemas";
 import { computeLayout, layoutInputFrom } from "@/lib/layout";
 import { BUILT_IN_PRESETS, deletePreset, listPresets, newPresetId, savePreset, type PrintPreset } from "@/lib/presets";
-import type { PrintSettings } from "@/types";
+import { useCardMeta } from "@/hooks/useCardTypes";
+import { findMeta, refOf } from "@/lib/cardmetaCache";
+import { sortDeckEntries } from "@/lib/decksort";
+import type { CardEntry, PrintSettings } from "@/types";
 import { printZoneOf, flowCopies, flowCounts, type PrintFlow } from "@/features/print/printModel";
 import { buildExportArgs } from "@/features/print/batchExport";
 import { ensureActiveTokenBoardFixed } from "@/hooks/useTokenBoardFix";
@@ -65,7 +68,21 @@ export interface PrintBuilderApi {
 
 export function usePrintBuilder(): PrintBuilderApi {
   const deck = useDeck((s) => s.deck);
+  const sortBy = useDeck((s) => s.sortBy);
   const print = usePrint();
+
+  // Ordinamento persistente del progetto (es. Colore + mana value): vale sia
+  // per l'anteprima sia per il PDF. I metadati servono solo per colorCmc.
+  const metaRefs = useMemo(
+    () => (sortBy === "colorCmc" ? deck.map((c) => refOf(c)) : []),
+    [deck, sortBy],
+  );
+  const { meta } = useCardMeta(metaRefs);
+  const sortMetaOf = useCallback((c: CardEntry) => findMeta(meta, refOf(c)), [meta]);
+  const sortedDeck = useMemo(
+    () => sortDeckEntries(deck, sortBy, sortMetaOf),
+    [deck, sortBy, sortMetaOf],
+  );
   const [status, setStatus] = useState("");
   const [lastPdf, setLastPdf] = useState<{ path: string; dir: string } | null>(null);
   const [verify, setVerify] = useState<VerifyReport | null>(null);
@@ -121,7 +138,7 @@ export function usePrintBuilder(): PrintBuilderApi {
         values.orientation === "portrait"
           ? { w: values.pageWmm, h: values.pageHmm }
           : { w: values.pageHmm, h: values.pageWmm };
-      const copies = flowCopies(deck, values.includeConsidering !== false, values.includeTokens !== false);
+      const copies = flowCopies(sortedDeck, values.includeConsidering !== false, values.includeTokens !== false);
       const layout = computeLayout(
         layoutInputFrom({ ...values, pageWmm: dims.w, pageHmm: dims.h }, copies.length),
       );
@@ -129,7 +146,7 @@ export function usePrintBuilder(): PrintBuilderApi {
     } catch (e) {
       return { error: e instanceof Error ? e.message : String(e) };
     }
-  }, [values, deck]);
+  }, [values, sortedDeck]);
 
   const sheetError = "error" in flow ? flow.error : null;
   const printFlow: PrintFlow =
@@ -187,7 +204,8 @@ export function usePrintBuilder(): PrintBuilderApi {
       // fatta qui in modo deterministico, così il PDF non dipende da quando la
       // cache dei tipi è pronta.
       await ensureActiveTokenBoardFixed();
-      const currentDeck = useDeck.getState().deck;
+      const liveDeck = useDeck.getState().deck;
+      const currentDeck = sortDeckEntries(liveDeck, useDeck.getState().sortBy, sortMetaOf);
       const includeConsidering = values.includeConsidering !== false;
       const includeTokens = values.includeTokens !== false;
       const cards = currentDeck

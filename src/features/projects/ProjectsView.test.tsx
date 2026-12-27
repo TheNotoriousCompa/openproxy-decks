@@ -29,6 +29,37 @@ describe("ProjectsView navigazione (pulsanti veri)", () => {
     expect(useProjects.getState().activeId).not.toBeNull();
   });
 
+  it("crea un mazzo non Commander col formato scelto e lo salva", async () => {
+    render(<ProjectsView />);
+    fireEvent.change(screen.getByLabelText("Nome nuovo progetto"), { target: { value: "Standard One" } });
+    fireEvent.change(screen.getByLabelText("Formato mazzo"), { target: { value: "standard" } });
+    fireEvent.click(screen.getByRole("button", { name: "Crea" }));
+    await waitFor(() => expect(useUi.getState().tab).toBe("studio"));
+    const p = useProjects.getState().active();
+    expect(p?.manifest.kind).toBe("deck");
+    expect(p?.manifest.format).toBe("standard");
+    expect(p?.manifest.sortBy).toBe("order");
+    expect(useDeck.getState().sortBy).toBe("order");
+    const stored = JSON.parse(localStorage.getItem("proxxied.fallback.projects") ?? "[]") as Project[];
+    expect(stored.find((x) => x.id === p?.id)?.manifest.format).toBe("standard");
+  });
+
+  it("crea una Lista: niente formato, ordinamento Colore + mana value", async () => {
+    render(<ProjectsView />);
+    fireEvent.change(screen.getByLabelText("Nome nuovo progetto"), { target: { value: "Upgrade — Ur Dragon" } });
+    fireEvent.change(screen.getByLabelText("Tipo progetto"), { target: { value: "upgrade" } });
+    expect(screen.queryByLabelText("Formato mazzo")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Crea" }));
+    await waitFor(() => expect(useUi.getState().tab).toBe("studio"));
+    const p = useProjects.getState().active();
+    expect(p?.manifest.kind).toBe("upgrade");
+    expect(p?.manifest.format).toBe("other");
+    expect(p?.manifest.sortBy).toBe("colorCmc");
+    expect(useDeck.getState().sortBy).toBe("colorCmc");
+    const stored = JSON.parse(localStorage.getItem("proxxied.fallback.projects") ?? "[]") as Project[];
+    expect(stored.find((x) => x.id === p?.id)?.manifest.kind).toBe("upgrade");
+  });
+
   it("Apri → va allo Studio e idrata deck+stampa", async () => {
     render(<ProjectsView />);
     fireEvent.change(screen.getByLabelText("Nome nuovo progetto"), { target: { value: "Uno" } });

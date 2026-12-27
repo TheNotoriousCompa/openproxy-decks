@@ -68,6 +68,12 @@ export const projectManifestSchema = z.object({
   version: z.literal(1),
   deck: z.array(cardEntrySchema),
   print: printSettingsSchema,
+  kind: z.enum(["deck", "upgrade"]).optional().default("deck"),
+  format: z
+    .enum(["commander", "standard", "pioneer", "modern", "legacy", "vintage", "pauper", "other"])
+    .optional()
+    .default("commander"),
+  sortBy: z.enum(["order", "name", "qty", "colorCmc"]).optional().default("order"),
 });
 
 export const scryfallCardSchema = z.object({

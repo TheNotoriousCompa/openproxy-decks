@@ -52,6 +52,16 @@ esporta **solo main deck + comandante** (le 100 carte): sideboard, maybeboard,
 considering, token, extra e custom restano fuori. Anteprima, **Copia** e **Scarica
 .txt**; la modalità **Tutte le zone** conserva l'export completo per stampa/MPC
 con gli MPC ID opzionali.
+**Formati e Liste**: alla creazione del progetto si sceglie il **Tipo**
+(**Mazzo** / **Lista**) e, per i Mazzi, il **Formato** stile Moxfield
+(Commander, Standard, Pioneer, Modern, Legacy, Vintage, Pauper, Altro). Solo i
+mazzi Commander mostrano comandante, bracket ed EDHREC; gli altri formati e le
+**Liste** (pacchi di upgrade/carte extra) non hanno comandante. Le Liste sono
+liste piatte ordinate di default per **Colore + mana value**.
+**Ordinamento**: Inserimento, **Colore + mana value**, Nome, Quantità. L'ordine
+è salvato nel progetto e vale anche per anteprima fogli, PDF singolo e PDF
+unito. Colore + MV: W → U → B → R → G → multicolore → incolori → terre, poi MV
+crescente.
 **Board Token ripulito**: Moxfield ci aggancia anche i token-copia come carte
 vere («The One Ring», «Glorious Gale»…): all'apertura del progetto le voci non
 token (layout token/emblem o set di soli token) vengono tolte dal mazzo — una

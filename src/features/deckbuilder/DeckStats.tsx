@@ -25,7 +25,7 @@ function bracketSummary(b: BracketReport): string {
  * Statistiche compatte per la rail destra del DeckBuilder: curva, colori,
  * totali e bracket. Gerarchia per peso/spaziatura, nessuna card annidata.
  */
-export function DeckStats({ deck }: { deck: CardEntry[] }): JSX.Element {
+export function DeckStats({ deck, showBracket = true }: { deck: CardEntry[]; showBracket?: boolean }): JSX.Element {
   const { meta, loaded, total } = useCardMeta(
     deck.map((c) => ({ name: c.name, provider: c.provider, providerId: c.providerId, setCode: c.setCode })),
   );
@@ -161,11 +161,12 @@ export function DeckStats({ deck }: { deck: CardEntry[] }): JSX.Element {
         </span>
       </div>
 
-      <div
-        className="mt-3 border-t thin-border pt-2.5"
-        data-testid="deck-bracket"
-        title={[...bracket.reasons, ...bracket.notes].join(" ")}
-      >
+      {showBracket && (
+        <div
+          className="mt-3 border-t thin-border pt-2.5"
+          data-testid="deck-bracket"
+          title={[...bracket.reasons, ...bracket.notes].join(" ")}
+        >
         <div className="flex items-baseline justify-between gap-2">
           <p className="text-[13px] font-semibold text-neutral-100">
             Bracket {bracket.bracket} · {BRACKET_LABEL[bracket.bracket]}
@@ -208,10 +209,11 @@ export function DeckStats({ deck }: { deck: CardEntry[] }): JSX.Element {
             {bracket.extraTurns.map((g) => g.name).join(", ")}
           </p>
         )}
-        <p className="mt-1.5 text-[10px] leading-4 text-neutral-500">
-          Mainboard (main + comandante) · B1/B5 dipendono dall'intento · combo a 2 carte non rilevabili.
-        </p>
-      </div>
+          <p className="mt-1.5 text-[10px] leading-4 text-neutral-500">
+            Mainboard (main + comandante) · B1/B5 dipendono dall'intento · combo a 2 carte non rilevabili.
+          </p>
+        </div>
+      )}
     </section>
   );
 }

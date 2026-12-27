@@ -24,7 +24,10 @@ Requisiti: Windows 10/11 con WebView2 (già incluso in Windows 11).
   statistiche (curva di mana, colori, prezzi), **bracket Commander calcolato**
   con Game Changer ufficiali, **mano di test**, link EDHREC, **export lista**
   per Moxfield/Archidekt/EDH Power Level, Magic Arena e testo semplice
-  (solo main deck + comandante).
+  (solo main deck + comandante). Alla creazione si sceglie **Mazzo** (con
+  formato Commander/Standard/Modern/Pioneer/…) o **Lista** (pacchi di upgrade,
+  senza comandante); ordinamento anche per **Colore + mana value**, valido
+  pure per la stampa.
 - **Collezione**: proxy posseduti per stampa, uso in mainboard/orfane,
   “mancanti per mazzo”, artwork e tipo.
 - **Import**: Moxfield pubblico (anche interi profili), Archidekt, testi,

@@ -6,8 +6,9 @@ import { DeckBuilderView } from "@/features/deckbuilder/DeckBuilderView";
 import { useDeck } from "@/stores/deck";
 import { useProjects } from "@/stores/projects";
 import { useCollection } from "@/stores/collection";
+import { DEFAULT_PRINT } from "@/stores/print";
 import { putMeta } from "@/lib/cardmetaCache";
-import type { CardEntry } from "@/types";
+import type { CardEntry, DeckFormat, DeckSort, ProjectKind } from "@/types";
 
 function wrapper({ children }: { children: ReactNode }): JSX.Element {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -38,6 +39,29 @@ function seed(): void {
     card({ name: "Sauron, the Dark Lord", zone: "commander", qty: 1, imageFront: "https://img/sauron.jpg" }),
     card({ name: "Negate", zone: "side", qty: 1, imageFront: "https://img/negate.jpg" }),
   ]);
+}
+
+/** Imposta il progetto attivo con tipo/formato (per test non-Commander/upgrade). */
+function setProfile(kind: ProjectKind, format: DeckFormat, sortBy?: DeckSort): void {
+  useProjects.setState({
+    projects: [
+      {
+        id: "test-proj",
+        name: "Progetto Test",
+        created_at: "",
+        updated_at: "",
+        manifest: {
+          version: 1,
+          deck: useDeck.getState().deck,
+          print: { ...DEFAULT_PRINT, guides: { ...DEFAULT_PRINT.guides } },
+          kind,
+          format,
+          sortBy,
+        },
+      },
+    ],
+    activeId: "test-proj",
+  });
 }
 
 describe("DeckBuilder", () => {
@@ -156,6 +180,36 @@ describe("DeckBuilder", () => {
     useDeck.getState().hydrate([]);
     render(<DeckBuilderView />, { wrapper });
     expect(screen.getByText(/Nessuna carta nella lista/)).toBeInTheDocument();
+  });
+
+  it("mazzo non Commander: badge formato, niente bracket/comandante/EDHREC e sort per colore", () => {
+    seed();
+    setProfile("deck", "standard");
+    render(<DeckBuilderView />, { wrapper });
+    expect(screen.getByTestId("db-format")).toHaveTextContent("Standard");
+    expect(screen.queryByTestId("deck-bracket")).toBeNull();
+    expect(screen.queryByTestId("edhrec-commander")).toBeNull();
+
+    fireEvent.contextMenu(screen.getByTestId("db-card-db-1"));
+    expect(screen.queryByTestId("db-menu-commander")).toBeNull();
+    expect(screen.queryByTestId("db-menu-zone-commander")).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    fireEvent.change(screen.getByTestId("db-sort"), { target: { value: "colorCmc" } });
+    expect(useDeck.getState().sortBy).toBe("colorCmc");
+    expect(screen.getByTestId("db-type-main-flat")).toBeInTheDocument();
+    expect(screen.queryByTestId("db-type-main-creature")).toBeNull();
+  });
+
+  it("lista (tipo upgrade): default Colore + mana value, niente comandante", () => {
+    seed();
+    setProfile("upgrade", "other", "colorCmc");
+    useDeck.getState().setSortBy("colorCmc");
+    render(<DeckBuilderView />, { wrapper });
+    expect(screen.getByTestId("db-format")).toHaveTextContent("Lista");
+    expect(screen.queryByTestId("deck-bracket")).toBeNull();
+    expect(screen.queryByTestId("db-type-main-commander")).toBeNull();
+    expect(screen.getByTestId("db-type-main-flat")).toBeInTheDocument();
   });
 
   it("tasto destro: sposta zona, comandante, rimuovi", () => {

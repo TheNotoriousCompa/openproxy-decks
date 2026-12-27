@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Project, ProjectSummary } from "@/types";
+import type { DeckFormat, DeckSort, Project, ProjectKind, ProjectSummary } from "@/types";
 import { backend } from "@/services/backend";
 
 export const SUMMARY_PAGE_SIZE = 20;
@@ -12,7 +12,10 @@ interface ProjectState {
   search: string;
   load: (query?: string) => Promise<void>;
   setSearch: (q: string) => void;
-  create: (name: string) => Promise<Project>;
+  create: (
+    name: string,
+    opts?: { kind?: ProjectKind; format?: DeckFormat; sortBy?: DeckSort },
+  ) => Promise<Project>;
   rename: (id: string, name: string) => Promise<void>;
   duplicate: (id: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
@@ -60,16 +63,25 @@ export const useProjects = create<ProjectState>()((set, get) => ({
     void get().loadSummaries(true);
   },
 
-  create: async (name) => {
+  create: async (name, opts) => {
     const p = await backend.createProject(name);
-    set((s) => ({ projects: [p, ...s.projects], activeId: p.id }));
+    const kind: ProjectKind = opts?.kind === "upgrade" ? "upgrade" : "deck";
+    const format: DeckFormat = kind === "upgrade" ? "other" : (opts?.format ?? "commander");
+    const sortBy: DeckSort = opts?.sortBy ?? (kind === "upgrade" ? "colorCmc" : "order");
+    const next: Project = { ...p, manifest: { ...p.manifest, kind, format, sortBy } };
     try {
-      localStorage.setItem("proxxied.activeId", p.id);
+      await backend.saveManifest(next);
+    } catch {
+      /* il progetto esiste già: il manifest verrà risalvato dall'autosave */
+    }
+    set((s) => ({ projects: [next, ...s.projects], activeId: next.id }));
+    try {
+      localStorage.setItem("proxxied.activeId", next.id);
     } catch {
       /* ignore */
     }
     void get().loadSummaries(true);
-    return p;
+    return next;
   },
 
   rename: async (id, name) => {

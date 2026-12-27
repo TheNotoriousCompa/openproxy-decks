@@ -13,6 +13,23 @@ export const ZONE_LABELS: Record<Zone, string> = {
 
 export type ProviderId = "scryfall" | "mpc" | "custom" | "local";
 
+/** Ordinamento della lista e (di conseguenza) dell'ordine di stampa. */
+export type DeckSort = "order" | "name" | "qty" | "colorCmc";
+
+/** Formato del progetto (scelto alla creazione, stile Moxfield). */
+export type DeckFormat =
+  | "commander"
+  | "standard"
+  | "pioneer"
+  | "modern"
+  | "legacy"
+  | "vintage"
+  | "pauper"
+  | "other";
+
+/** Tipo di progetto: mazzo normale oppure pacco di carte di upgrade. */
+export type ProjectKind = "deck" | "upgrade";
+
 export interface CardEntry {
   id: string;
   name: string;
@@ -34,6 +51,12 @@ export interface ProjectManifest {
   version: number;
   deck: CardEntry[];
   print: PrintSettings;
+  /** default "deck" per i progetti storici */
+  kind?: ProjectKind;
+  /** default "commander" per i progetti storici (ignorato se kind = upgrade) */
+  format?: DeckFormat;
+  /** ordinamento persistente di lista e stampa (default "order"; upgrade = "colorCmc") */
+  sortBy?: DeckSort;
 }
 
 export interface Project {

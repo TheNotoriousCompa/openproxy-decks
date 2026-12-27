@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArtworkImage } from "@/components/ArtworkImage";
 import { GameChangerBadge } from "@/components/GameChangerBadge";
@@ -13,6 +13,8 @@ import { DeckStats } from "@/features/deckbuilder/DeckStats";
 import { useChoosePrint } from "@/hooks/useChoosePrint";
 import { useArtworkSrc } from "@/hooks/useArtwork";
 import { useCardTypes, typeCacheKey } from "@/hooks/useCardTypes";
+import { useCommanderEnabled, useDeckProfile } from "@/hooks/useDeckProfile";
+import { DECK_SORT_OPTIONS, sortDeckEntries } from "@/lib/decksort";
 import { prettyManaCost } from "@/lib/scryart";
 import { CATEGORY_LABELS, CATEGORY_ORDER, categoryOf } from "@/lib/cardtype";
 import { fetchCommanderIdentity, type CardMeta, type SearchHit } from "@/services/cardfinder";
@@ -24,9 +26,7 @@ import { useProjects } from "@/stores/projects";
 import { useUi } from "@/stores/ui";
 import { useCollection } from "@/stores/collection";
 import { deckEntryToItem, itemKey, mergeAdd, consolidateItems } from "@/lib/collection";
-import { ZONE_LABELS, type CardEntry, type Zone } from "@/types";
-
-type SortKey = "order" | "name" | "qty";
+import { ZONE_LABELS, type CardEntry, type DeckSort, type Zone } from "@/types";
 
 /** Risultato Scryfall → voce fittizia per l'anteprima (solo display). */
 function hitAsEntry(h: SearchHit): CardEntry {
@@ -64,13 +64,16 @@ function hitAsMeta(h: SearchHit): CardMeta {
  */
 export function DeckBuilderView(): JSX.Element {
   const deck = useDeck((s) => s.deck);
+  const sort = useDeck((s) => s.sortBy);
+  const setSort = useDeck((s) => s.setSortBy);
   const setTab = useUi((s) => s.setTab);
   const projectName = useProjects((s) => s.projects.find((p) => p.id === s.activeId)?.name ?? null);
+  const profile = useDeckProfile();
+  const commanderEnabled = profile.commanderEnabled;
   const { picker, pickerBusy, printJob, openPicker, closePicker, choosePrint, chooseFacePrint } =
     useChoosePrint();
   const [showExport, setShowExport] = useState(false);
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<SortKey>("order");
   const [view, setView] = useState<"grid" | "list" | "text">("grid");
   /** vista principale: solo mazzo (default) oppure ricerca/consigliati a sé */
   const [mode, setMode] = useState<"deck" | "search">("deck");
@@ -83,16 +86,19 @@ export function DeckBuilderView(): JSX.Element {
     deck.map((c) => ({ name: c.name, provider: c.provider, providerId: c.providerId, setCode: c.setCode })),
   );
   /** Meta completo (con prezzo) di una voce: chiave esatta, poi alias per nome. */
-  const rawMetaOf = (c: CardEntry): CardMeta | undefined => {
-    const ref = { name: c.name, provider: c.provider, providerId: c.providerId, setCode: c.setCode };
-    const lower = c.name.trim().toLowerCase();
-    const set = (c.setCode ?? "").toLowerCase();
-    return (
-      typeInfo.meta.get(typeCacheKey(ref)) ??
-      typeInfo.meta.get(`n:${lower}|`) ??
-      typeInfo.meta.get(`n:${lower}|${set}`)
-    );
-  };
+  const rawMetaOf = useCallback(
+    (c: CardEntry): CardMeta | undefined => {
+      const ref = { name: c.name, provider: c.provider, providerId: c.providerId, setCode: c.setCode };
+      const lower = c.name.trim().toLowerCase();
+      const set = (c.setCode ?? "").toLowerCase();
+      return (
+        typeInfo.meta.get(typeCacheKey(ref)) ??
+        typeInfo.meta.get(`n:${lower}|`) ??
+        typeInfo.meta.get(`n:${lower}|${set}`)
+      );
+    },
+    [typeInfo.meta],
+  );
   /** meta (tipo + costo + segnali bracket) di una voce. */
   const metaOf = (c: CardEntry): {
     type?: string;
@@ -182,7 +188,10 @@ export function DeckBuilderView(): JSX.Element {
   }, [previewId, menu, zoomId, picker, handOpen, collectOpen]);
 
   const copies = totalCopies(deck);
-  const commander = useMemo(() => deck.find((c) => isCommander(c)) ?? null, [deck]);
+  const commander = useMemo(
+    () => (commanderEnabled ? (deck.find((c) => isCommander(c)) ?? null) : null),
+    [deck, commanderEnabled],
+  );
   /** carta dell'anteprima: ultima passata col mouse, altrimenti comandante/prima carta */
   const previewEntry = useMemo(
     () => (previewId ? deck.find((c) => c.id === previewId) : undefined) ?? commander ?? deck[0] ?? null,
@@ -216,11 +225,8 @@ export function DeckBuilderView(): JSX.Element {
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     const out = deck.filter((c) => q === "" || c.name.toLowerCase().includes(q));
-    if (sort === "name") out.sort((a, b) => a.name.localeCompare(b.name));
-    else if (sort === "qty") out.sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name));
-    else out.sort((a, b) => a.sortOrder - b.sortOrder);
-    return out;
-  }, [deck, query, sort]);
+    return sortDeckEntries(out, sort, rawMetaOf);
+  }, [deck, query, sort, rawMetaOf]);
 
   /** Sezioni SEMPRE per macro-zona, in ordine di gioco (niente vista mista). */
   const macroSections = useMemo(
@@ -259,6 +265,13 @@ export function DeckBuilderView(): JSX.Element {
         <h2 className="text-xl font-bold">
           {projectName ?? "DeckBuilder"}
         </h2>
+        <span
+          data-testid="db-format"
+          title={profile.hint}
+          className="rounded-full panel-2 thin-border px-2 py-0.5 text-[10px] font-medium text-neutral-400"
+        >
+          {profile.label}
+        </span>
         <p className="text-xs text-neutral-400" aria-live="polite">
           <b className="font-semibold text-neutral-100" title="Carte fisiche totali (somma delle quantità)">
             {copies}
@@ -383,14 +396,16 @@ export function DeckBuilderView(): JSX.Element {
             <span className="sr-only">Ordina carte</span>
             <select
               value={sort}
-              onChange={(e) => setSort(e.target.value as SortKey)}
+              onChange={(e) => setSort(e.target.value as DeckSort)}
               aria-label="Ordina carte"
               data-testid="db-sort"
               className="rounded-lg thin-border panel-2 px-2 py-2 text-xs"
             >
-              <option value="order">Inserimento</option>
-              <option value="name">Nome</option>
-              <option value="qty">Quantità</option>
+              {DECK_SORT_OPTIONS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
             </select>
           </label>
           <div className="flex gap-1" role="group" aria-label="Vista">
@@ -430,11 +445,13 @@ export function DeckBuilderView(): JSX.Element {
       <div className="min-h-0 flex-1 overflow-auto px-5 pb-8" data-testid="db-cards-scroll">
         {macroSections.map(({ zone, label, cards }) => {
           const copies = cards.reduce((n, c) => n + c.qty, 0);
-          // main e side: sottosezioni per tipo (come prima); maybe/token restano piatti
-          const byType = zone === "main" || zone === "side";
-          // il comandante resta NEL deck ma sempre in cima, fuori dai gruppi per tipo
-          const commanders = byType ? cards.filter((c) => isCommander(c)) : [];
-          const typeCards = byType ? cards.filter((c) => !isCommander(c)) : cards;
+          const isMainOrSide = zone === "main" || zone === "side";
+          // Con "Colore + mana value" niente sottosezioni per tipo: un'unica
+          // griglia ordinata per colore e MV (il comandante resta in cima).
+          const byType = isMainOrSide && sort !== "colorCmc";
+          const commanders = isMainOrSide && commanderEnabled ? cards.filter((c) => isCommander(c)) : [];
+          const typeCards =
+            isMainOrSide && commanderEnabled ? cards.filter((c) => !isCommander(c)) : cards;
           return (
             <section key={zone} aria-label={label} className="mb-6 last:mb-0">
               <SectionHead
@@ -442,28 +459,28 @@ export function DeckBuilderView(): JSX.Element {
                 tag={label}
                 count={`${cards.length} ${cards.length === 1 ? "carta" : "carte"} · ${copies} copie`}
               />
-              {byType ? (
-                <div className="space-y-5">
-                  {commanders.length > 0 && (
-                    <div data-testid={`db-type-${zone}-commander`}>
-                      <div className="mb-2 flex items-center gap-2">
-                        <span className="text-[11px] font-medium text-neutral-300">Comandante</span>
-                        <span className="text-[10px] text-neutral-500">
-                          {commanders.length} {commanders.length === 1 ? "carta" : "carte"}
-                        </span>
-                        <span className="h-px flex-1 bg-[#1a1a1a]" aria-hidden="true" />
-                      </div>
-                      <SectionCards
-                        cards={commanders}
-                        view={view}
-                        onPick={(c) => openPicker(c.id, c.name, c.providerId, "entry")}
-                        onMenu={(e, c) => openMenu(e, c.id)}
-                        onPreview={(c) => setPreviewId(c.id)}
-                        metaOf={metaOf}
-                      />
+              <div className="space-y-5">
+                {commanders.length > 0 && (
+                  <div data-testid={`db-type-${zone}-commander`}>
+                    <div className="mb-2 flex items-center gap-2">
+                      <span className="text-[11px] font-medium text-neutral-300">Comandante</span>
+                      <span className="text-[10px] text-neutral-500">
+                        {commanders.length} {commanders.length === 1 ? "carta" : "carte"}
+                      </span>
+                      <span className="h-px flex-1 bg-[#1a1a1a]" aria-hidden="true" />
                     </div>
-                  )}
-                  {CATEGORY_ORDER.map((cat) => {
+                    <SectionCards
+                      cards={commanders}
+                      view={view}
+                      onPick={(c) => openPicker(c.id, c.name, c.providerId, "entry")}
+                      onMenu={(e, c) => openMenu(e, c.id)}
+                      onPreview={(c) => setPreviewId(c.id)}
+                      metaOf={metaOf}
+                    />
+                  </div>
+                )}
+                {byType ? (
+                  CATEGORY_ORDER.map((cat) => {
                     const group = typeCards.filter((c) => categoryOf(typeOf(c)) === cat);
                     if (group.length === 0) return null;
                     const groupCopies = group.reduce((n, c) => n + c.qty, 0);
@@ -498,18 +515,20 @@ export function DeckBuilderView(): JSX.Element {
                         />
                       </div>
                     );
-                  })}
-                </div>
-              ) : (
-                <SectionCards
-                  cards={cards}
-                  view={view}
-                  onPick={(c) => openPicker(c.id, c.name, c.providerId, "entry")}
-                  onMenu={(e, c) => openMenu(e, c.id)}
-                  onPreview={(c) => setPreviewId(c.id)}
-                  metaOf={metaOf}
-                />
-              )}
+                  })
+                ) : typeCards.length > 0 ? (
+                  <div data-testid={`db-type-${zone}-flat`}>
+                    <SectionCards
+                      cards={typeCards}
+                      view={view}
+                      onPick={(c) => openPicker(c.id, c.name, c.providerId, "entry")}
+                      onMenu={(e, c) => openMenu(e, c.id)}
+                      onPreview={(c) => setPreviewId(c.id)}
+                      metaOf={metaOf}
+                    />
+                  </div>
+                ) : null}
+              </div>
             </section>
           );
         })}
@@ -526,7 +545,7 @@ export function DeckBuilderView(): JSX.Element {
             data-testid="db-rail"
           >
             <CardPreview entry={previewEntry} meta={previewMeta} zoneLabel={previewZone} />
-            <DeckStats deck={deck} />
+            <DeckStats deck={deck} showBracket={commanderEnabled} />
           </aside>
         </div>
       )}
@@ -803,6 +822,7 @@ function CardContextMenu({
   onZoom: (id: string) => void;
 }): JSX.Element | null {
   const card = useDeck((s) => s.deck.find((c) => c.id === entryId) ?? null);
+  const commanderEnabled = useCommanderEnabled();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -813,7 +833,7 @@ function CardContextMenu({
   }, [onClose]);
 
   if (!card) return null;
-  const cmd = isCommander(card);
+  const cmd = commanderEnabled && isCommander(card);
   // il menu resta dentro la viewport, con altezza reale misurata (il menu è
   // più alto di 320px: il vecchio clamp fisso lasciava "Rimuovi" fuori schermo)
   const menuRef = useRef<HTMLDivElement>(null);
@@ -870,7 +890,9 @@ function CardContextMenu({
         <div className="thin-border my-1 border-t border-neutral-800" />
         <p className="px-2 pb-1 text-[10px] uppercase tracking-wide text-neutral-600">Sposta in</p>
         <div>
-          {(Object.keys(ZONE_LABELS) as Zone[]).map((z) => (
+          {(Object.keys(ZONE_LABELS) as Zone[])
+            .filter((z) => commanderEnabled || z !== "commander")
+            .map((z) => (
             <button
               key={z}
               type="button"
@@ -888,19 +910,21 @@ function CardContextMenu({
           ))}
         </div>
         <div className="thin-border my-1 border-t border-neutral-800" />
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            useDeck.getState().setCommander([card.id], !cmd);
-            onClose();
-          }}
-          data-testid="db-menu-commander"
-          className={item}
-          aria-label={cmd ? `Togli ${card.name} da comandante` : `Segna ${card.name} come comandante`}
-        >
-          {cmd ? "☐ Togli comandante" : "★ Segna comandante"}
-        </button>
+        {commanderEnabled && (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              useDeck.getState().setCommander([card.id], !cmd);
+              onClose();
+            }}
+            data-testid="db-menu-commander"
+            className={item}
+            aria-label={cmd ? `Togli ${card.name} da comandante` : `Segna ${card.name} come comandante`}
+          >
+            {cmd ? "☐ Togli comandante" : "★ Segna comandante"}
+          </button>
+        )}
         <button
           type="button"
           role="menuitem"
@@ -1215,7 +1239,8 @@ function CardControls({ card, compact }: { card: CardEntry; compact: boolean }):
   const setQty = useDeck((s) => s.setQty);
   const remove = useDeck((s) => s.remove);
   const setCommander = useDeck((s) => s.setCommander);
-  const cmd = isCommander(card);
+  const commanderEnabled = useCommanderEnabled();
+  const cmd = commanderEnabled && isCommander(card);
   return (
     <div className={`flex items-center gap-1 ${compact ? "mt-1" : ""}`}>
       <button
@@ -1237,16 +1262,18 @@ function CardControls({ card, compact }: { card: CardEntry; compact: boolean }):
       >
         +
       </button>
-      <button
-        type="button"
-        onClick={() => setCommander([card.id], !cmd)}
-        aria-pressed={cmd}
-        aria-label={cmd ? `Togli ${card.name} da comandante` : `Segna ${card.name} come comandante`}
-        title="Comandante"
-        className={`rounded px-1.5 py-0.5 text-xs ${cmd ? "bg-red-900 font-bold text-red-100" : "panel thin-border text-neutral-400"}`}
-      >
-        ★
-      </button>
+      {commanderEnabled && (
+        <button
+          type="button"
+          onClick={() => setCommander([card.id], !cmd)}
+          aria-pressed={cmd}
+          aria-label={cmd ? `Togli ${card.name} da comandante` : `Segna ${card.name} come comandante`}
+          title="Comandante"
+          className={`rounded px-1.5 py-0.5 text-xs ${cmd ? "bg-red-900 font-bold text-red-100" : "panel thin-border text-neutral-400"}`}
+        >
+          ★
+        </button>
+      )}
       <button
         type="button"
         onClick={() => void openExternal(edhrecCardUrl(card.name))}

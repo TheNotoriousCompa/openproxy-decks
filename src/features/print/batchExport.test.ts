@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildExportArgs, buildMergedCards } from "@/features/print/batchExport";
-import type { Project } from "@/types";
+import { buildExportArgs, buildMergedCards, sortProjectForExport } from "@/features/print/batchExport";
+import type { CardEntry, Project } from "@/types";
 
 function proj(id: string, name: string, deck: Project["manifest"]["deck"]): Project {
   return {
@@ -85,6 +85,23 @@ describe("buildMergedCards", () => {
     });
     expect(off.cards.find((c) => c.src_path.includes("treasure"))).toBeUndefined();
     expect(off.cards).toHaveLength(1);
+  });
+  it("sortProjectForExport rispetta Colore + mana value del progetto", () => {
+    const p = proj("p1", "Lista", [
+      { id: "r", name: "Bolt", qty: 1, zone: "main", provider: "scryfall", imageFront: "https://img/bolt.jpg", hasBack: false, sortOrder: 0 },
+      { id: "u", name: "Counterspell", qty: 1, zone: "main", provider: "scryfall", imageFront: "https://img/counter.jpg", hasBack: false, sortOrder: 1 },
+      { id: "l", name: "Plains", qty: 1, zone: "main", provider: "scryfall", imageFront: "https://img/plains.jpg", hasBack: false, sortOrder: 2 },
+    ]);
+    p.manifest.sortBy = "colorCmc";
+    const meta: Record<string, { colors: string[]; cmc: number; typeLine: string }> = {
+      Bolt: { colors: ["R"], cmc: 1, typeLine: "Instant" },
+      Counterspell: { colors: ["U"], cmc: 2, typeLine: "Instant" },
+      Plains: { colors: [], cmc: 0, typeLine: "Basic Land — Plains" },
+    };
+    const out = sortProjectForExport(p, (c: CardEntry) => meta[c.name]);
+    expect(out.manifest.deck.map((c) => c.name)).toEqual(["Counterspell", "Bolt", "Plains"]);
+    // non muta l'originale
+    expect(p.manifest.deck.map((c) => c.name)).toEqual(["Bolt", "Counterspell", "Plains"]);
   });
 });
 

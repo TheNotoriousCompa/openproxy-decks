@@ -4,6 +4,7 @@ import { usePrintBuilder } from "@/features/print/usePrintBuilder";
 import { useDeck } from "@/stores/deck";
 import { usePrint, DEFAULT_PRINT } from "@/stores/print";
 import { useProjects } from "@/stores/projects";
+import { putMeta } from "@/lib/cardmetaCache";
 import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -210,5 +211,70 @@ describe("usePrintBuilder export duplex + retri", () => {
     expect(cards).toHaveLength(1);
     expect(cards[0]).toMatchObject({ src_path: "https://img/bolt.jpg" });
     expect(cards.some((c) => c["src_path"] === "https://img/treasure.jpg")).toBe(false);
+  });
+
+  it("ordine Colore + mana value: vale per anteprima e per il PDF", async () => {
+    useProjects.setState({ projects: [], activeId: "p1" });
+    usePrint.getState().hydrate({ ...DEFAULT_PRINT, guides: { ...DEFAULT_PRINT.guides } });
+    putMeta({ name: "Wrath of God" }, { typeLine: "Sorcery", colors: ["W"], cmc: 4 }, true);
+    putMeta({ name: "Counterspell" }, { typeLine: "Instant", colors: ["U"], cmc: 2 }, true);
+    putMeta({ name: "Lightning Bolt" }, { typeLine: "Instant", colors: ["R"], cmc: 1 }, true);
+    putMeta({ name: "Llanowar Elves" }, { typeLine: "Creature — Elf Druid", colors: ["G"], cmc: 1 }, true);
+    putMeta({ name: "Sol Ring" }, { typeLine: "Artifact", colors: [], cmc: 1 }, true);
+    putMeta({ name: "Plains" }, { typeLine: "Basic Land — Plains", colors: [], cmc: 0 }, true);
+    putMeta({ name: "Swamp" }, { typeLine: "Basic Land — Swamp", colors: [], cmc: 0 }, true);
+    const mk = (id: string, name: string, sortOrder: number) => ({
+      id,
+      name,
+      qty: 1,
+      zone: "main" as const,
+      provider: "custom" as const,
+      imageFront: `https://img/${id}.jpg`,
+      hasBack: false,
+      sortOrder,
+    });
+    // disordinato di proposito: la stampa deve uscire W U R G incolore terre
+    useDeck.getState().hydrate(
+      [
+        mk("plains", "Plains", 0),
+        mk("sol", "Sol Ring", 1),
+        mk("elves", "Llanowar Elves", 2),
+        mk("bolt", "Lightning Bolt", 3),
+        mk("counter", "Counterspell", 4),
+        mk("wrath", "Wrath of God", 5),
+        mk("swamp", "Swamp", 6),
+      ],
+      { sortBy: "colorCmc" },
+    );
+    vi.mocked(invoke)
+      .mockResolvedValueOnce("/tmp/exports")
+      .mockResolvedValueOnce({
+        path: "/tmp/exports/print.pdf", pages: 1, unique_assets: 7,
+        total_copies: 7, bytes: 100, skipped: 0, skipped_names: [],
+        back_pages: 0, backs_printed: 0, backs_missing: 0,
+        upscaled: 0, upscaled_ai: 0,
+      })
+      .mockResolvedValueOnce({
+        pages: 1, images: [], nominal_w_mm: 63, nominal_h_mm: 88,
+        tol_pct: 0.5, pass: true, worst_dev_pct: 0, summary: "ok",
+      });
+    const { result } = renderHook(() => usePrintBuilder());
+    const expected = ["Wrath of God", "Counterspell", "Lightning Bolt", "Llanowar Elves", "Sol Ring", "Plains", "Swamp"];
+    expect(result.current.flow.copies.map((c) => c.name)).toEqual(expected);
+
+    await act(async () => {
+      await result.current.exportPdf();
+    });
+    const pdfCall = vi.mocked(invoke).mock.calls.find(([cmd]) => cmd === "export_pdf");
+    const cards = ((pdfCall?.[1] as { args: Record<string, unknown> }).args["cards"]) as { src_path: string }[];
+    expect(cards.map((c) => c.src_path)).toEqual([
+      "https://img/wrath.jpg",
+      "https://img/counter.jpg",
+      "https://img/bolt.jpg",
+      "https://img/elves.jpg",
+      "https://img/sol.jpg",
+      "https://img/plains.jpg",
+      "https://img/swamp.jpg",
+    ]);
   });
 });
