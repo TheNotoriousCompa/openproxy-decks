@@ -30,7 +30,7 @@ describe("buildSearchQuery", () => {
     });
     expect(q).toBe("t:creature c:g c:r mv<=3 r:rare");
   });
-  it("colori any = OR, identità AND", () => {
+  it("colori any = OR, identità = dentro i colori scelti (subset)", () => {
     const q = buildSearchQuery({
       ...EMPTY_FILTERS,
       colors: ["W", "U"],
@@ -38,7 +38,10 @@ describe("buildSearchQuery", () => {
       identity: ["R", "G"],
       identityMode: "all",
     });
-    expect(q).toBe("(c:w OR c:u) id:r id:g");
+    expect(q).toBe("(c:w OR c:u) id<=rg");
+    expect(
+      buildSearchQuery({ ...EMPTY_FILTERS, identity: ["W", "U"], identityMode: "any" }),
+    ).toBe("(id<=w OR id<=u)");
   });
   it("incolori, set, costo mana, stats, oracolo", () => {
     expect(buildSearchQuery({ ...EMPTY_FILTERS, colors: ["C"], identity: ["C"] })).toBe(
@@ -77,7 +80,7 @@ describe("buildSearchQuery", () => {
         legendaryOnly: true,
         identity: ["W"],
       }),
-    ).toBe("t:legendary t:land id:w (Karakas)");
+    ).toBe("t:legendary t:land id<=w (Karakas)");
     // Con "Solo legali Commander" viene esclusa.
     expect(
       buildSearchQuery({
@@ -88,7 +91,7 @@ describe("buildSearchQuery", () => {
         legendaryOnly: true,
         identity: ["W"],
       }),
-    ).toBe("f:commander t:legendary t:land id:w (Karakas)");
+    ).toBe("f:commander t:legendary t:land id<=w (Karakas)");
   });
 });
 

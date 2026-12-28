@@ -239,7 +239,7 @@ describe("SearchPanel", () => {
     expect(screen.getByTestId("hit-x2")).toBeInTheDocument();
   });
 
-  it("standalone: tutta la larghezza, 4 colonne e hover per l'anteprima", async () => {
+  it("standalone: tutta la larghezza, 4 colonne risultati e 5 nei consigliati", async () => {
     seedCommander();
     const onHover = vi.fn();
     render(<SearchPanel standalone onHover={onHover} />, { wrapper });
@@ -254,6 +254,11 @@ describe("SearchPanel", () => {
     expect(onHover).toHaveBeenCalledWith(expect.objectContaining({ id: "x1", name: "Dragon A" }));
     // niente preview inline: ci pensa l'isola a destra
     expect(screen.queryByTestId("hit-preview")).toBeNull();
+
+    // Consigliati EDHREC: 5 per fila
+    fireEvent.click(screen.getByRole("tab", { name: "Consigliati" }));
+    const recTile = await screen.findByTestId("hit-x2", {}, { timeout: 3000 });
+    expect(recTile.closest(".grid")?.className).toContain("grid-cols-5");
   });
 
   it("il + apre il menu zone e aggiunge dove scegli", async () => {
@@ -325,8 +330,71 @@ describe("SearchPanel", () => {
     const searchCall = calls.filter((u) => u.includes("/cards/search")).pop() ?? "";
     expect(searchCall).toContain("t%3Alegendary");
     expect(searchCall).toContain("t%3Aland");
-    expect(searchCall).toContain("id%3Aw");
+    expect(searchCall).toContain("id%3C%3Dw");
     expect(searchCall).toContain("Karakas");
     expect(searchCall).not.toContain("f%3Acommander");
+  });
+
+  it("ricerca avanzata: tipo effettivo (es. phyrexian) + colori del comandante", async () => {
+    seedCommander();
+    render(<SearchPanel />, { wrapper });
+    fireEvent.click(screen.getByText("Ricerca avanzata"));
+    fireEvent.change(screen.getByTestId("adv-type-line"), { target: { value: "Phyrexian Cleric" } });
+    fireEvent.click(screen.getByTestId("adv-color-B"));
+    // il comandante nel mock ha identità RG: il bottone compila l'identità
+    const cmdBtn = await screen.findByTestId("adv-commander-identity", {}, { timeout: 3000 });
+    expect(cmdBtn).toHaveTextContent("GR");
+    fireEvent.click(cmdBtn);
+    fireEvent.click(screen.getByTestId("adv-search"));
+    expect(await screen.findByTestId("hit-x1", {}, { timeout: 4000 })).toBeInTheDocument();
+    const calls = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls.map((c) => c[0] ?? "");
+    const searchCall = calls.filter((u) => u.includes("/cards/search")).pop() ?? "";
+    expect(searchCall).toContain("t%3Aphyrexian");
+    expect(searchCall).toContain("t%3Acleric");
+    expect(searchCall).toContain("c%3Ab");
+    // identità = dentro i colori del comandante (subset), non "contiene R e G"
+    expect(searchCall).toContain("id%3C%3Drg");
+    expect(searchCall).not.toContain("id%3Ar+id%3Ag");
+  });
+
+  it("consigliati: stessa stampa del deck ignorata e stampe duplicate mostrate una volta", async () => {
+    seedCommander();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/cards/named")) {
+          return { status: 200, ok: true, json: async () => ({ color_identity: ["R", "G"] }) };
+        }
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            data: [
+              hit("x1", "Dragon A", ["R"]),
+              hit("x2", "Elf B", ["G"]),
+              hit("x2b", "Elf B", ["G"]), // stessa stampa (ltr 1) del precedente
+              hit("x3", "Zombie C", ["B"]),
+            ],
+            total_cards: 4,
+            has_more: false,
+          }),
+        };
+      }),
+    );
+    // stessa stampa del consigliato x1 (nome+set+numero) già nel deck
+    useDeck.getState().add({
+      name: "Dragon A",
+      qty: 1,
+      zone: "main",
+      provider: "scryfall",
+      setCode: "LTR",
+      collectorNumber: "1",
+      hasBack: false,
+    });
+    render(<SearchPanel />, { wrapper });
+    fireEvent.click(screen.getByRole("tab", { name: "Consigliati" }));
+    expect(await screen.findByTestId("hit-x2", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByTestId("hit-x1")).toBeNull();
+    expect(screen.queryByTestId("hit-x2b")).toBeNull();
   });
 });

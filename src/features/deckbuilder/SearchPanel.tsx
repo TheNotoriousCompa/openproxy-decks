@@ -431,6 +431,7 @@ function ResultsGrid({
   hasMore,
   emptyHint,
   large = false,
+  columns,
   onHover,
 }: {
   hits: SearchHit[];
@@ -439,6 +440,8 @@ function ResultsGrid({
   emptyHint: string;
   /** sezione Cerca a tutta pagina: 4 colonne e preview nell'isola a destra */
   large?: boolean;
+  /** colonne fisse (es. 5 per i Consigliati EDHREC) */
+  columns?: 2 | 4 | 5;
   onHover?: (hit: SearchHit) => void;
 }): JSX.Element {
   const { add, justAdded } = useQuickAdd();
@@ -452,13 +455,19 @@ function ResultsGrid({
     if (large && hits[0]) onHover?.(hits[0]);
   }, [firstId, large, onHover, hits]);
   if (hits.length === 0) return <p className="text-xs text-neutral-400">{emptyHint}</p>;
+  const gridClass =
+    columns === 5
+      ? "grid grid-cols-5 gap-2.5"
+      : columns === 4 || large
+        ? "grid grid-cols-4 gap-3"
+        : "grid grid-cols-2 gap-2.5";
   return (
     <div>
       {!large && <HitPreview hit={hovered} owned={hovered ? ownedLookup(hovered) : null} />}
       <p className="mb-2.5 text-[11px] text-neutral-400" aria-live="polite">
         {total > 0 ? `${total} risultati` : `${hits.length} carte`}{hasMore ? " — primi per rank" : ""}
       </p>
-      <div className={large ? "grid grid-cols-4 gap-3" : "grid grid-cols-2 gap-2.5"}>
+      <div className={gridClass}>
         {hits.map((h) => (
           <HitTile
             key={h.id}
@@ -548,7 +557,13 @@ function RecsTab({
     () => new Set(deck.map((c) => c.name.trim().toLowerCase()).filter(Boolean)),
     [deck],
   );
+  /** Stampe (nome+set+numero) già nel deck: ignorate anche tra i consigliati. */
+  const excludePrints = useMemo(
+    () => new Set(deck.map((c) => collectionKey(c.name, c.setCode, c.collectorNumber))),
+    [deck],
+  );
   const excludeKey = useMemo(() => [...exclude].sort().join("\n"), [exclude]);
+  const excludePrintKey = useMemo(() => [...excludePrints].sort().join("\n"), [excludePrints]);
   const [bracketSafe, setBracketSafe] = useState(false);
 
   /** Bracket del mazzo (main + comandante) per filtrare i consigliati. */
@@ -584,8 +599,8 @@ function RecsTab({
   const recs = useQuery({
     // Il deck entra nella chiave: aggiungere/togliere carte rifà la Top 100
     // (ripristinando i posti liberi) senza mai mostrare carte già in lista.
-    queryKey: ["recs", commander?.name ?? "", (identity.data ?? []).join(""), excludeKey],
-    queryFn: ({ signal }) => fetchRecs(identity.data ?? [], exclude, signal, 100),
+    queryKey: ["recs", commander?.name ?? "", (identity.data ?? []).join(""), excludeKey, excludePrintKey],
+    queryFn: ({ signal }) => fetchRecs(identity.data ?? [], exclude, signal, 100, excludePrints),
     enabled: identity.data !== undefined && identity.data !== null,
     staleTime: 10 * 60 * 1000,
     placeholderData: keepPreviousData,
@@ -593,11 +608,20 @@ function RecsTab({
   });
 
   // Filtro anche lato render: durante il refetch (o con dati in cache) una
-  // carta appena aggiunta sparisce subito dai consigliati.
-  const available = useMemo(
-    () => (recs.data ?? []).filter((h) => !exclude.has(h.name.trim().toLowerCase())),
-    [recs.data, exclude],
-  );
+  // carta appena aggiunta sparisce subito dai consigliati. In più niente
+  // stampa doppia (stesso nome+set+numero) né stampe già nel deck.
+  const available = useMemo(() => {
+    const seen = new Set<string>();
+    const out: SearchHit[] = [];
+    for (const h of recs.data ?? []) {
+      if (exclude.has(h.name.trim().toLowerCase())) continue;
+      const print = collectionKey(h.name, h.setCode, h.collectorNumber);
+      if (excludePrints.has(print) || seen.has(print)) continue;
+      seen.add(print);
+      out.push(h);
+    }
+    return out;
+  }, [recs.data, exclude, excludePrints]);
   const hiddenGc = available.filter((h) => h.gameChanger).length;
   const hiddenMld = available.filter((h) => isMassLandDenial(h.name, h.oracleText)).length;
   const shown = useMemo(() => {
@@ -678,6 +702,7 @@ function RecsTab({
               : "Nessun consigliato fuori dalla tua lista."
           }
           large={large}
+          columns={5}
           onHover={onHover}
         />
       )}
@@ -689,7 +714,7 @@ function RecsTab({
 function SyntaxTab(): JSX.Element {
   const rows: [string, string][] = [
     ["nome", "testo libero o nome esatto"],
-    ["t:", "tipo — es. t:creature"],
+    ["t:", "tipo — es. t:creature, t:phyrexian, t:cleric"],
     ["o:", "testo oracolo — o:\"draw a card\""],
     ["c: / id:", "colori / identità — c:r, id<=rg"],
     ["e:", "set — es. e:40k"],
@@ -907,6 +932,18 @@ function AdvancedModal({
 }): JSX.Element {
   const [f, setF] = useState<SearchFilters>({ ...EMPTY_FILTERS });
   const [showLegend, setShowLegend] = useState(false);
+  /** Identità del comandante del mazzo attivo: scorciatoia per il filtro identità. */
+  const deck = useDeck((s) => s.deck);
+  const commander = deck.find((c) => isCommander(c)) ?? null;
+  const commanderIdentity = useQuery({
+    queryKey: ["commander-identity", commander?.name ?? ""],
+    queryFn: ({ signal }) => fetchCommanderIdentity(commander?.name ?? "", signal),
+    enabled: commander !== null,
+    staleTime: 30 * 60 * 1000,
+    retry: 1,
+  });
+  const cmdIdentity = commanderIdentity.data ?? null;
+  const cmdLetters = cmdIdentity ? (cmdIdentity.length > 0 ? [...cmdIdentity].sort().join("").toUpperCase() : "C") : "";
   /** Cataloghi Scryfall (tipi/supertype/sottotipi): fallback locale finché non arrivano. */
   const typeCatalogQuery = useQuery({
     queryKey: ["scryfall-type-catalog"],
@@ -939,7 +976,7 @@ function AdvancedModal({
   ): JSX.Element => (
     <div className="mb-2">
       <p className="mb-1 text-xs text-neutral-400">{label}</p>
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1">
         {COLOR_BUTTONS.map(([v, l]) => (
           <button
             key={v}
@@ -973,9 +1010,34 @@ function AdvancedModal({
           aria-label={`${label}: tutte o una qualsiasi`}
           className="thin-border panel-2 ml-1 rounded px-1 py-1 text-[11px] text-neutral-200"
         >
-          <option value="all">Tutte selezionate</option>
-          <option value="any">Una qualsiasi</option>
+          {key === "identity" ? (
+            <>
+              <option value="all">Dentro i colori scelti</option>
+              <option value="any">Almeno un colore</option>
+            </>
+          ) : (
+            <>
+              <option value="all">Tutte selezionate</option>
+              <option value="any">Una qualsiasi</option>
+            </>
+          )}
         </select>
+        {key === "identity" && cmdIdentity !== null && (
+          <button
+            type="button"
+            onClick={() =>
+              set({
+                identity: cmdIdentity.length > 0 ? [...cmdIdentity] : ["C"],
+                identityMode: "all",
+              })
+            }
+            data-testid="adv-commander-identity"
+            title="Imposta l'identità di colore del comandante del mazzo attivo"
+            className="thin-border panel-2 ml-1 rounded px-2 py-1 text-[11px] text-neutral-200 hover:text-neutral-50"
+          >
+            Colori comandante{cmdLetters ? ` (${cmdLetters})` : ""}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -1065,7 +1127,12 @@ function AdvancedModal({
             <ul className="space-y-1">
               <li>
                 <b className="text-neutral-100">Tipo carta (t:)</b> — tipo, supertype o sottotipo
-                della type line (es. Terra, Leggendario, Goblin). La lista usa i cataloghi Scryfall.
+                della type line scelto dal catalogo (es. Terra, Leggendario, Goblin).
+              </li>
+              <li>
+                <b className="text-neutral-100">Tipo effettivo (type line)</b> — testo libero:
+                cerca qualsiasi parola della type line, anche fuori catalogo (es.{" "}
+                <b className="text-neutral-200">phyrexian</b> + Colore carta Nero).
               </li>
               <li>
                 <b className="text-neutral-100">Colore carta (c:)</b> — il colore stampato della
@@ -1073,7 +1140,9 @@ function AdvancedModal({
               </li>
               <li>
                 <b className="text-neutral-100">Identità di colore (id:)</b> — i colori di mana e
-                abilità della carta. <span className="text-neutral-400">Karakas ha identità bianca (W).</span>
+                abilità della carta. Con «Dentro i colori scelti» mostra solo carte con identità
+                interna ai colori selezionati (es. il comandante: «Colori comandante»).{" "}
+                <span className="text-neutral-400">Karakas ha identità bianca (W).</span>
               </li>
               <li>
                 <b className="text-neutral-100">Solo legali Commander (f:commander)</b> — esclude le
@@ -1123,7 +1192,7 @@ function AdvancedModal({
             className="thin-border panel-2 mt-0.5 w-full rounded px-2 py-1 text-xs text-neutral-100 placeholder:text-neutral-600"
           />
         </label>
-        <label className="mb-2 block text-xs text-neutral-400">Tipo carta
+        <label className="mb-2 block text-xs text-neutral-400">Tipo carta (catalogo)
           <select
             value={f.type}
             onChange={(e) => set({ type: e.target.value })}
@@ -1144,6 +1213,16 @@ function AdvancedModal({
               ),
             )}
           </select>
+        </label>
+        <label className="mb-2 block text-xs text-neutral-400">Tipo effettivo (type line, testo libero)
+          <input
+            value={f.typeText}
+            onChange={(e) => set({ typeText: e.target.value })}
+            placeholder="es. phyrexian cleric, artifact creature…"
+            aria-label="Tipo effettivo (type line)"
+            data-testid="adv-type-line"
+            className="thin-border panel-2 mt-0.5 w-full rounded px-2 py-1 text-xs text-neutral-100 placeholder:text-neutral-600"
+          />
         </label>
         {colorRow("colors", "colorMode", "Colore carta", "adv-color")}
         {colorRow("identity", "identityMode", "Identità di colore", "adv-identity")}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { collectionKey } from "@/lib/collection";
 import { isExtraTurn, isMassLandDenial } from "@/lib/bracket";
 
 /**
@@ -119,6 +120,8 @@ export interface SearchFilters {
   text: string;
   /** tipo inglese Scryfall (creature, instant, …) o vuoto */
   type: string;
+  /** testo libero sulla type line effettiva (es. "phyrexian" o "creature phyrexian") */
+  typeText: string;
   /** solo leggendari (cerca comandanti) */
   legendaryOnly: boolean;
   /** colori carta (WUBRG + C=incolore) */
@@ -154,6 +157,7 @@ export interface SearchFilters {
 export const EMPTY_FILTERS: SearchFilters = {
   text: "",
   type: "",
+  typeText: "",
   legendaryOnly: false,
   colors: [],
   colorMode: "all",
@@ -179,11 +183,18 @@ export const EMPTY_FILTERS: SearchFilters = {
 /** Termine colore/identità: all → AND di termini, any → OR tra parentesi. */
 function colorTerm(prefix: "c" | "id", letters: string[], mode: ColorMode): string | null {
   const onlyColorless = letters.length === 1 && letters[0] === "C";
-  if (onlyColorless) return `${prefix}${prefix === "c" ? ":" : "="}colorless`;
+  if (onlyColorless) return prefix === "c" ? "c:colorless" : "id=colorless";
   const ls = letters.filter((l) => l !== "C").map((l) => l.toLowerCase());
   if (ls.length === 0) return null;
-  if (mode === "all") return ls.map((l) => `${prefix}:${l}`).join(" ");
-  return `(${ls.map((l) => `${prefix}:${l}`).join(" OR ")})`;
+  if (prefix === "id") {
+    // Identità: "all" = dentro i colori scelti (subset, es. id<=wub), non
+    // "contiene tutti": così i colori del comandante danno carte giocabili.
+    if (mode === "all") return `id<=${ls.join("")}`;
+    const terms = ls.map((l) => `id<=${l}`);
+    return terms.length === 1 ? (terms[0] as string) : `(${terms.join(" OR ")})`;
+  }
+  if (mode === "all") return ls.map((l) => `c:${l}`).join(" ");
+  return `(${ls.map((l) => `c:${l}`).join(" OR ")})`;
 }
 
 /** Query Scryfall dai filtri (pura e testata). */
@@ -192,6 +203,15 @@ export function buildSearchQuery(f: SearchFilters): string {
   if (f.commanderLegal) parts.push("f:commander");
   if (f.legendaryOnly) parts.push("t:legendary");
   if (f.type.trim()) parts.push(`t:${f.type.trim().toLowerCase()}`);
+  // Tipo effettivo (type line): ogni parola diventa un t: (AND), così
+  // "phyrexian cleric" o "Creature — Phyrexian" trovano la combinazione esatta.
+  const typeWords = f.typeText
+    .trim()
+    .toLowerCase()
+    .split(/[\s—–,()]+/)
+    .map((w) => w.replace(/^["']+|["']+$/g, ""))
+    .filter(Boolean);
+  for (const w of typeWords) parts.push(`t:${w}`);
   const ct = colorTerm("c", f.colors, f.colorMode);
   if (ct) parts.push(ct);
   const it = colorTerm("id", f.identity, f.identityMode);
@@ -264,6 +284,7 @@ export async function fetchRecs(
   excludeNames: Set<string>,
   signal: AbortSignal,
   limit = 100,
+  excludePrints: Set<string> = new Set(),
 ): Promise<SearchHit[]> {
   const letters = [...identity].sort().join("").toLowerCase();
   const idPart = letters ? `id<=${letters} ` : `id=colorless `;
@@ -272,10 +293,16 @@ export async function fetchRecs(
     encodeURIComponent(`${idPart}f:commander game:paper`);
   const res = await fetchSearch(url, signal);
   const want = new Set(letters.toUpperCase().split(""));
+  const seenPrints = new Set<string>();
   const filtered = res.hits.filter((h) => {
     if (excludeNames.has(h.name.trim().toLowerCase())) return false;
+    // stessa stampa (nome+set+numero) di una carta già nel deck o già vista
+    const print = collectionKey(h.name, h.setCode, h.collectorNumber);
+    if (excludePrints.has(print) || seenPrints.has(print)) return false;
     // sottoinsieme dell'identità (sicurezza anche quando il server non filtra)
-    return h.colorIdentity.every((c) => want.has(c));
+    if (!h.colorIdentity.every((c) => want.has(c))) return false;
+    seenPrints.add(print);
+    return true;
   });
   return landsLast(filtered).slice(0, limit);
 }
