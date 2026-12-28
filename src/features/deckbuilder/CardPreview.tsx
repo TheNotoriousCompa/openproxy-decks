@@ -37,7 +37,7 @@ export function CardPreview({
   if (!entry) {
     return (
       <div
-        className="panel-2 thin-border flex min-h-[120px] shrink-0 items-center justify-center rounded-xl p-3 text-center text-[11px] text-neutral-500"
+        className="panel-2 thin-border flex min-h-[140px] w-full shrink-0 items-center justify-center rounded-xl p-4 text-center text-sm text-neutral-500"
         data-testid="db-card-preview"
       >
         Passa il mouse su una carta per vederla qui.
@@ -66,9 +66,9 @@ export function CardPreview({
       : 0;
 
   return (
-    <div className="panel-2 thin-border shrink-0 rounded-xl p-3" data-testid="db-card-preview">
-      {/* stessa larghezza di una tile della griglia (6 per fila su 1440) */}
-      <div className="relative mx-auto aspect-[63/88] w-[184px] max-w-full overflow-hidden rounded-lg bg-black shadow-[0_10px_26px_rgba(0,0,0,0.55)]">
+    <div className="panel-2 thin-border w-full shrink-0 rounded-xl p-3" data-testid="db-card-preview">
+      {/* la carta occupa tutta la larghezza utile del rail sinistro */}
+      <div className="relative aspect-[63/88] w-full overflow-hidden rounded-lg bg-black shadow-[0_10px_26px_rgba(0,0,0,0.55)]">
         <ArtworkImage stored={entry.imageFront} name={entry.name} />
         {meta?.gameChanger && (
           <span className="absolute left-1.5 top-1.5">
@@ -79,27 +79,27 @@ export function CardPreview({
 
       <div className="mt-3">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <h2 className="min-w-0 truncate text-sm font-semibold leading-tight" data-testid="db-preview-name">
+          <h2 className="min-w-0 truncate text-base font-semibold leading-tight" data-testid="db-preview-name">
             {entry.name}
           </h2>
           {cost && (
-            <span className="rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-200">
+            <span className="rounded bg-neutral-800 px-1.5 py-0.5 text-xs font-semibold text-neutral-200">
               {cost}
             </span>
           )}
-          {stats && <span className="text-[10px] font-medium text-neutral-300">{stats}</span>}
+          {stats && <span className="text-xs font-medium text-neutral-300">{stats}</span>}
         </div>
-        <p className="mt-0.5 text-[11px] leading-4 text-neutral-400" data-testid="db-preview-type">
+        <p className="mt-1 text-[13px] leading-5 text-neutral-400" data-testid="db-preview-type">
           {meta?.typeLine ?? "tipo in risoluzione…"}
           {zoneLabel ? ` · ${zoneLabel}` : ""}
         </p>
         <p
-          className="mt-2 max-h-28 overflow-auto whitespace-pre-line text-justify text-[11px] leading-4 text-neutral-300"
+          className="mt-2 max-h-44 overflow-auto whitespace-pre-line text-justify text-[13px] leading-5 text-neutral-300"
           data-testid="db-preview-text"
         >
           {oracle ?? (details === undefined ? "…" : "Testo non disponibile (offline).")}
         </p>
-        <p className="mt-2 flex flex-wrap gap-x-2 text-[10px] text-neutral-500">
+        <p className="mt-2 flex flex-wrap gap-x-2 text-xs text-neutral-500">
           {!hideQty && (
             <span>
               {entry.qty}× {entry.qty === 1 ? "copia" : "copie"}
@@ -113,7 +113,7 @@ export function CardPreview({
         {showCollection && (
           <p
             data-testid="db-preview-owned"
-            className={`mt-1 text-[11px] font-semibold ${
+            className={`mt-1 text-xs font-semibold ${
               exactOwned > 0 ? "text-green-400" : otherOwned > 0 ? "text-amber-300" : "text-neutral-500"
             }`}
           >
@@ -124,7 +124,7 @@ export function CardPreview({
                 : "Non in collezione"}
           </p>
         )}
-        {details?.artist && <p className="mt-0.5 text-[10px] text-neutral-500">Ill. {details.artist}</p>}
+        {details?.artist && <p className="mt-1 text-xs text-neutral-500">Ill. {details.artist}</p>}
       </div>
     </div>
   );

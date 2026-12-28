@@ -353,7 +353,7 @@ export function DeckBuilderView(): JSX.Element {
         <div className="flex min-h-0 flex-1">
           {/* rail sinistro: solo anteprima carta (niente sotto) */}
           <aside
-            className="flex w-[300px] shrink-0 flex-col overflow-y-auto border-r thin-border p-3 [scrollbar-gutter:stable] xl:w-[340px] 2xl:w-[380px]"
+            className="flex w-[300px] shrink-0 flex-col overflow-y-auto border-r thin-border p-2.5 [scrollbar-gutter:stable] xl:w-[340px] 2xl:w-[380px]"
             aria-label={mode === "search" ? "Anteprima ricerca" : "Anteprima carta"}
             data-testid="db-preview-rail"
           >
