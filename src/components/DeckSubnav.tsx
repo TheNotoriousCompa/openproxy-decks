@@ -22,7 +22,7 @@ export function DeckSubnav(): JSX.Element | null {
       className="panel flex h-12 shrink-0 items-center justify-center border-b thin-border px-3"
       data-testid="deck-subnav"
     >
-      <nav className="flex gap-1.5" aria-label="Workspace del progetto">
+      <nav className="grid w-64 grid-cols-2 gap-1.5" aria-label="Workspace del progetto">
         {WORKSPACE_TABS.map((t) => {
           const current = tab === t.id;
           return (
@@ -32,7 +32,7 @@ export function DeckSubnav(): JSX.Element | null {
               onClick={() => setTab(t.id)}
               aria-pressed={current}
               data-testid={`subnav-${t.id}`}
-              className={`rounded-lg px-5 py-1.5 text-sm ${
+              className={`rounded-lg px-3 py-1.5 text-center text-sm ${
                 current
                   ? "bg-neutral-200 font-semibold text-black"
                   : "text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200"
