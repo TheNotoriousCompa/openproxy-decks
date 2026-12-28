@@ -78,7 +78,7 @@ test("creazione progetto: formato non-Commander e tipo Lista", async ({ page }) 
   await page.screenshot({ path: "C:/Users/win7/AppData/Local/Temp/opencode/shots/project-upgrade-form.png" });
   await page.getByRole("button", { name: "Crea", exact: true }).click();
   await expect(
-    page.getByRole("navigation", { name: "Sezioni principali" }).getByRole("button", { name: "Studio" }),
+    page.getByRole("navigation", { name: "Workspace del progetto" }).getByRole("button", { name: "Studio" }),
   ).toHaveAttribute("aria-pressed", "true");
 
   const storedUpgrade = await page.evaluate(() => {
@@ -98,7 +98,7 @@ test("creazione progetto: formato non-Commander e tipo Lista", async ({ page }) 
   await page.screenshot({ path: "C:/Users/win7/AppData/Local/Temp/opencode/shots/project-standard-form.png" });
   await page.getByRole("button", { name: "Crea", exact: true }).click();
   await expect(
-    page.getByRole("navigation", { name: "Sezioni principali" }).getByRole("button", { name: "Studio" }),
+    page.getByRole("navigation", { name: "Workspace del progetto" }).getByRole("button", { name: "Studio" }),
   ).toHaveAttribute("aria-pressed", "true");
   const storedStd = await page.evaluate(() => {
     const list = JSON.parse(localStorage.getItem("proxxied.fallback.projects") ?? "[]") as {
@@ -119,7 +119,7 @@ test("DeckBuilder: tipo Lista senza comandante, flat e sort Colore + mana value"
   );
   await page.addInitScript(seedProject, upgradeProject);
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 30000 });
-  await page.getByRole("navigation", { name: "Sezioni principali" }).getByRole("button", { name: "DeckBuilder" }).click();
+  await page.getByTestId("subnav-deckbuilder").click();
 
   await expect(page.getByTestId("db-format")).toHaveText("Lista");
   await expect(page.getByTestId("db-sort")).toHaveValue("colorCmc");

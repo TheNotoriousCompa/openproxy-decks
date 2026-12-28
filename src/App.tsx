@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { TopBar } from "@/components/TopBar";
+import { DeckSubnav } from "@/components/DeckSubnav";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { ExportToast } from "@/components/ExportToast";
 import { CollectPrompt } from "@/features/collection/CollectPrompt";
@@ -24,6 +25,7 @@ import { useUpdater } from "@/stores/updater";
 
 export function App(): JSX.Element {
   const tab = useUi((s) => s.tab);
+  const activeId = useProjects((s) => s.activeId);
   const load = useProjects((s) => s.load);
   const collectItems = useExportJob((s) => s.collectItems);
   const setCollectItems = useExportJob((s) => s.setCollectItems);
@@ -62,6 +64,13 @@ export function App(): JSX.Element {
       }
     })();
   }, []);
+
+  // Senza progetto attivo Studio/DeckBuilder non sono raggiungibili: si torna a Progetti.
+  useEffect(() => {
+    if (!activeId && (tab === "studio" || tab === "deckbuilder")) {
+      useUi.getState().setTab("projects");
+    }
+  }, [activeId, tab]);
 
   // Controllo aggiornamenti silenzioso (solo desktop), dopo l'avvio.
   useEffect(() => {
@@ -144,6 +153,7 @@ export function App(): JSX.Element {
     <QueryClientProvider client={queryClient}>
       <div className="flex h-full flex-col bg-black text-neutral-100">
         <TopBar />
+        <DeckSubnav />
         <UpdateBanner />
         {tab === "projects" && (
           <div className="flex-1 overflow-auto"><ProjectsView /></div>

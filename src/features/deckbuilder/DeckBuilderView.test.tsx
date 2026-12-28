@@ -93,9 +93,10 @@ describe("DeckBuilder", () => {
     expect(breakdown).toHaveTextContent("6 Main Deck");
     expect(breakdown).toHaveTextContent("1 Commander");
     expect(breakdown).toHaveTextContent("1 Sideboard");
-    // rail sticky con anteprima + statistiche
-    expect(screen.getByTestId("db-rail")).toHaveTextContent("Statistiche");
-    expect(screen.getByTestId("db-rail")).toContainElement(screen.getByTestId("db-card-preview"));
+    // anteprima a sinistra (solo carta) e statistiche del deck in fondo a tutta larghezza
+    expect(screen.getByTestId("db-preview-rail")).toContainElement(screen.getByTestId("db-card-preview"));
+    expect(screen.getByTestId("db-bottom-stats")).toContainElement(screen.getByTestId("deck-stats"));
+    expect(screen.getByTestId("db-preview-rail")).not.toContainElement(screen.getByTestId("deck-stats"));
     // comandante + link EDHREC comandante
     expect(screen.getByTestId("edhrec-commander")).toHaveAttribute(
       "aria-label",
@@ -105,12 +106,17 @@ describe("DeckBuilder", () => {
     const bolt = screen.getByTestId("db-card-db-1");
     expect(bolt).toHaveTextContent("Lightning Bolt");
     expect(screen.getByTestId("db-qty-db-1")).toHaveTextContent("4");
-    // link EDHREC per carta (vista lista)
+    // vista Lista stile Moxfield: gruppi per tipo in 4 colonne (1/4 dello spazio)
     fireEvent.click(screen.getByTestId("db-view-list"));
-    expect(screen.getByTestId("db-edhrec-db-1")).toHaveAttribute(
-      "aria-label",
-      "Apri Lightning Bolt su EDHREC",
-    );
+    const cols = screen.getAllByTestId("db-columns")[0]!;
+    expect(cols.className).toContain("columns-2");
+    expect(cols.className).toContain("xl:columns-4");
+    expect(screen.getByTestId("db-colgroup-commander")).toHaveTextContent("Comandante");
+    expect(screen.getByTestId("db-card-db-1")).toHaveTextContent("Lightning Bolt");
+    // recap ad icone sotto il deck: main/side + conteggi per tipo
+    expect(screen.getByTestId("db-recap")).toHaveTextContent("Main Deck");
+    expect(screen.getByTestId("db-recap")).toHaveTextContent("Sideboard");
+    expect(screen.getByTestId("db-recap-lands")).toBeInTheDocument();
   });
 
   it("stepper quantità e filtro nome", () => {
@@ -281,16 +287,17 @@ describe("DeckBuilder", () => {
     expect(screen.getByTestId("db-preview-type").textContent?.trim().length).toBeGreaterThan(0);
   });
 
-  it("tab Cerca: risultati a sinistra, anteprima nell'isola a destra", () => {
+  it("tab Cerca: risultati a destra, anteprima nell'isola a sinistra", () => {
     seed();
     render(<DeckBuilderView />, { wrapper });
     expect(screen.getByTestId("db-mode-deck")).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByTestId("db-mode-search"));
     expect(screen.getByTestId("search-panel").className).toContain("w-full");
-    // isola a destra con l'anteprima (vuota finché non passi su un risultato)
-    expect(screen.getByTestId("db-search-preview")).toContainElement(
+    // l'isola a sinistra contiene l'anteprima (vuota finché non passi su un risultato)
+    expect(screen.getByTestId("db-preview-rail")).toContainElement(
       screen.getByTestId("db-card-preview"),
     );
+    expect(screen.getByTestId("db-bottom-stats")).toContainElement(screen.getByTestId("deck-stats"));
     expect(screen.queryByTestId("db-card-db-1")).toBeNull();
     fireEvent.click(screen.getByTestId("db-mode-deck"));
     expect(screen.getByTestId("db-card-db-1")).toBeInTheDocument();

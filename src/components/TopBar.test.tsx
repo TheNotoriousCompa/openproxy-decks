@@ -13,14 +13,17 @@ describe("TopBar", () => {
     useUi.getState().setTab("projects");
   });
 
-  it("mostra le tab e attiva quella corrente", () => {
+  it("mostra le tab principali e attiva quella corrente", () => {
     render(<TopBar />);
-    for (const label of ["Progetti", "Studio", "DeckBuilder", "Collezione", "Impostazioni"]) {
+    for (const label of ["Progetti", "Collezione", "Impostazioni"]) {
       expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
     }
+    // Studio e DeckBuilder non sono più nella nav fissa: vivono nel submenu del progetto
+    expect(screen.queryByRole("button", { name: "Studio" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "DeckBuilder" })).toBeNull();
     expect(screen.getByRole("button", { name: "Progetti" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(screen.getByRole("button", { name: "Studio" }));
-    expect(useUi.getState().tab).toBe("studio");
+    fireEvent.click(screen.getByRole("button", { name: "Collezione" }));
+    expect(useUi.getState().tab).toBe("collection");
   });
 
   it("menu Visualizza: voci disabilitate senza progetto attivo", () => {

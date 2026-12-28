@@ -6,8 +6,6 @@ import { backend } from "@/services/backend";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "projects", label: "Progetti" },
-  { id: "studio", label: "Studio" },
-  { id: "deckbuilder", label: "DeckBuilder" },
   { id: "collection", label: "Collezione" },
   { id: "settings", label: "Impostazioni" },
 ];

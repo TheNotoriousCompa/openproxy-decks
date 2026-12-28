@@ -52,7 +52,13 @@ function saveStr(key: string, v: string): void {
 }
 
 export const useUi = create<UiState>()((set) => ({
-  tab: "studio",
+  tab: (() => {
+    try {
+      return localStorage.getItem("proxxied.activeId") ? "studio" : "projects";
+    } catch {
+      return "projects";
+    }
+  })(),
   leftWidth: num("proxxied.leftWidth", 300),
   printWidth: num("proxxied.printWidth", 420),
   importTarget: str("proxxied.importTarget", "studio") === "deckbuilder" ? "deckbuilder" : "studio",

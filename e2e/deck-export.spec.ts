@@ -81,9 +81,7 @@ test("export: main + comandante per Moxfield/Arena e tutte le zone", async ({ pa
   await page.addInitScript(seedProject, seedProjectData);
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 30000 });
 
-  await page.getByRole("navigation", { name: "Sezioni principali" }).getByRole("button", {
-    name: "DeckBuilder",
-  }).click();
+  await page.getByTestId("subnav-deckbuilder").click();
   await expect(page.getByTestId("db-zone-main")).toBeVisible({ timeout: 15000 });
 
   await page.getByTestId("db-export").click();

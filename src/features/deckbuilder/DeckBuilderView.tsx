@@ -10,13 +10,15 @@ import { PrintBusyToast } from "@/components/PrintBusyToast";
 import { SearchPanel } from "@/features/deckbuilder/SearchPanel";
 import { DeckTextEditor } from "@/features/deckbuilder/DeckTextEditor";
 import { DeckStats } from "@/features/deckbuilder/DeckStats";
+import { DeckRecapBar } from "@/features/deckbuilder/DeckRecapBar";
+import { CardTypeIcon } from "@/features/deckbuilder/CardTypeIcon";
 import { useChoosePrint } from "@/hooks/useChoosePrint";
 import { useArtworkSrc } from "@/hooks/useArtwork";
 import { useCardTypes, typeCacheKey } from "@/hooks/useCardTypes";
 import { useCommanderEnabled, useDeckProfile } from "@/hooks/useDeckProfile";
 import { DECK_SORT_OPTIONS, sortDeckEntries } from "@/lib/decksort";
 import { prettyManaCost } from "@/lib/scryart";
-import { CATEGORY_LABELS, CATEGORY_ORDER, categoryOf } from "@/lib/cardtype";
+import { CATEGORY_LABELS, CATEGORY_ORDER, categoryOf, type CardCategory } from "@/lib/cardtype";
 import { fetchCommanderIdentity, type CardMeta, type SearchHit } from "@/services/cardfinder";
 import { edhrecCardUrl, edhrecCommanderUrl } from "@/lib/edhrec";
 import { openExternal } from "@/lib/external";
@@ -260,8 +262,8 @@ export function DeckBuilderView(): JSX.Element {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-black text-neutral-100" aria-label="DeckBuilder" data-testid="deckbuilder-view">
-      {/* intestazione deck: nome, totali, pill comandante + EDHREC */}
-      <div className="flex flex-wrap items-center gap-4 border-b thin-border px-5 py-4">
+      {/* intestazione deck: nome, badge formato, totali, pill comandante + EDHREC */}
+      <div className="flex shrink-0 flex-wrap items-center gap-4 border-b thin-border px-5 py-4">
         <h2 className="text-xl font-bold">
           {projectName ?? "DeckBuilder"}
         </h2>
@@ -344,38 +346,36 @@ export function DeckBuilderView(): JSX.Element {
           >
             Esporta
           </button>
-          <button
-            type="button"
-            onClick={() => setTab("studio")}
-            className="rounded-lg bg-neutral-200 px-3.5 py-2 text-xs font-semibold text-black"
-            title="Apri la stessa lista nei fogli di stampa"
-          >
-            Apri in Studio
-          </button>
         </div>
       </div>
 
-      {mode === "search" ? (
+      <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex min-h-0 flex-1">
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-            <SearchPanel standalone onHover={setSearchHit} />
-          </div>
+          {/* rail sinistro: solo anteprima carta (niente sotto) */}
           <aside
-            className="flex w-[340px] shrink-0 flex-col gap-3 overflow-y-auto border-l thin-border p-3 [scrollbar-gutter:stable] 2xl:w-[380px]"
-            aria-label="Anteprima ricerca"
-            data-testid="db-search-preview"
+            className="flex w-[300px] shrink-0 flex-col overflow-y-auto border-r thin-border p-3 [scrollbar-gutter:stable] xl:w-[340px] 2xl:w-[380px]"
+            aria-label={mode === "search" ? "Anteprima ricerca" : "Anteprima carta"}
+            data-testid="db-preview-rail"
           >
-            <CardPreview
-              entry={searchHit ? hitAsEntry(searchHit) : null}
-              meta={searchHit ? hitAsMeta(searchHit) : undefined}
-              hideQty
-              showCollection
-            />
+            {mode === "search" ? (
+              <CardPreview
+                entry={searchHit ? hitAsEntry(searchHit) : null}
+                meta={searchHit ? hitAsMeta(searchHit) : undefined}
+                hideQty
+                showCollection
+              />
+            ) : (
+              <CardPreview entry={previewEntry} meta={previewMeta} zoneLabel={previewZone} />
+            )}
           </aside>
-        </div>
-      ) : (
-        <div className="flex min-h-0 flex-1">
+
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {mode === "search" ? (
+              <div className="min-h-0 flex-1 overflow-hidden" data-testid="db-search-results">
+                <SearchPanel standalone onHover={setSearchHit} />
+              </div>
+            ) : (
+              <>
       {/* barra filtri: ricerca, ordine, vista (le zone sono sempre fisse) */}
       <div className="flex flex-wrap items-center gap-2.5 border-b thin-border px-5 py-3">
         <input
@@ -444,6 +444,19 @@ export function DeckBuilderView(): JSX.Element {
         </div>
       ) : (
       <div className="min-h-0 flex-1 overflow-auto px-5 pb-8" data-testid="db-cards-scroll">
+        {view === "list" ? (
+          <DeckListColumns
+            sections={macroSections}
+            sort={sort}
+            commanderEnabled={commanderEnabled}
+            typeOf={typeOf}
+            metaOf={metaOf}
+            onPick={(c) => openPicker(c.id, c.name, c.providerId, "entry")}
+            onMenu={(e, c) => openMenu(e, c.id)}
+            onPreview={(c) => setPreviewId(c.id)}
+          />
+        ) : (
+          <>
         {macroSections.map(({ zone, label, cards }) => {
           const copies = cards.reduce((n, c) => n + c.qty, 0);
           const isMainOrSide = zone === "main" || zone === "side";
@@ -536,20 +549,20 @@ export function DeckBuilderView(): JSX.Element {
         {visible.length === 0 && (
           <p className="text-sm text-neutral-500">Nessuna carta corrisponde al filtro.</p>
         )}
+          </>
+        )}
       </div>
       )}
+              <DeckRecapBar deck={deck} typeOf={typeOf} />
+              </>
+            )}
           </div>
-          {/* isola sticky a destra: anteprima + statistiche */}
-          <aside
-            className="flex w-[340px] shrink-0 flex-col gap-3 overflow-y-auto border-l thin-border p-3 [scrollbar-gutter:stable] 2xl:w-[380px]"
-            aria-label="Riepilogo mazzo"
-            data-testid="db-rail"
-          >
-            <CardPreview entry={previewEntry} meta={previewMeta} zoneLabel={previewZone} />
-            <DeckStats deck={deck} showBracket={commanderEnabled} />
-          </aside>
         </div>
-      )}
+        {/* statistiche deck: striscia a tutta larghezza in fondo */}
+        <div className="shrink-0 border-t thin-border" data-testid="db-bottom-stats">
+          <DeckStats deck={deck} showBracket={commanderEnabled} />
+        </div>
+      </div>
 
       {menu && (
         <CardContextMenu
@@ -699,29 +712,111 @@ function SectionHead({ testid, tag, count }: { testid: string; tag: string; coun
   );
 }
 
-/** Sezione per macro-zona (Main Deck, Sideboard, …) con conteggi. */
+/** Vista Lista stile Moxfield: gruppi per tipo in 4 colonne (1/4 dello spazio). */
+interface ColumnGroup {
+  key: string;
+  label?: string;
+  icon?: CardCategory | "commander";
+  cards: CardEntry[];
+}
 
-/** Griglia o lista di carte (condivisa tra sezioni zona e tipo). */
-function SectionCards({
-  cards,
-  view,
+function columnGroupsFor(
+  zone: string,
+  cards: CardEntry[],
+  sort: DeckSort,
+  commanderEnabled: boolean,
+  typeOf: (c: CardEntry) => string | undefined,
+): { groups: ColumnGroup[]; flat: boolean } {
+  const isMainOrSide = zone === "main" || zone === "side";
+  if (!isMainOrSide || sort === "colorCmc") {
+    return { groups: [{ key: "flat", cards }], flat: true };
+  }
+  const groups: ColumnGroup[] = [];
+  const commanders = commanderEnabled ? cards.filter((c) => isCommander(c)) : [];
+  const rest = commanderEnabled ? cards.filter((c) => !isCommander(c)) : cards;
+  if (commanders.length > 0) {
+    groups.push({ key: "commander", label: "Comandante", icon: "commander", cards: commanders });
+  }
+  for (const cat of CATEGORY_ORDER) {
+    const group = rest.filter((c) => categoryOf(typeOf(c)) === cat);
+    if (group.length > 0) {
+      groups.push({ key: cat, label: CATEGORY_LABELS[cat], icon: cat, cards: group });
+    }
+  }
+  return { groups, flat: false };
+}
+
+function CompactCardRow({
+  card,
+  meta,
+  onPick,
+  onMenu,
+  onHover,
+}: {
+  card: CardEntry;
+  meta: { type?: string; mana?: string; gameChanger?: boolean };
+  onPick: () => void;
+  onMenu: (e: React.MouseEvent) => void;
+  onHover: () => void;
+}): JSX.Element {
+  const cost = prettyManaCost(meta.mana);
+  return (
+    <li
+      className="group/row flex break-inside-avoid items-center gap-1.5 rounded-[5px] px-1.5 py-[5px] text-[12px] leading-tight transition-colors hover:bg-neutral-900"
+      data-testid={`db-card-${card.id}`}
+      onContextMenu={onMenu}
+      onMouseEnter={onHover}
+    >
+      <span className="w-4 shrink-0 text-right text-[11px] tabular-nums text-neutral-500">{card.qty}</span>
+      <button
+        type="button"
+        onClick={onPick}
+        title={`${card.name} — cambia stampa`}
+        aria-label={`Cambia stampa di ${card.name}`}
+        className="min-w-0 flex-1 truncate text-left text-neutral-200 hover:text-white"
+      >
+        {card.name}
+      </button>
+      {meta.gameChanger && <GameChangerBadge name={card.name} />}
+      <OwnedBadge card={card} />
+      {cost && (
+        <span className="shrink-0 font-mono text-[10px] text-neutral-500" title="Costo di mana">
+          {cost}
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={(e) => onMenu(e)}
+        aria-label={`Azioni per ${card.name}`}
+        title="Azioni"
+        className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-neutral-700 text-[11px] leading-none text-neutral-400 opacity-60 transition-opacity hover:border-neutral-400 hover:text-neutral-100 group-hover/row:opacity-100"
+      >
+        ⋯
+      </button>
+    </li>
+  );
+}
+
+function ColumnGroups({
+  groups,
+  flat,
+  metaOf,
   onPick,
   onMenu,
   onPreview,
-  metaOf,
 }: {
-  cards: CardEntry[];
-  view: "grid" | "list";
+  groups: ColumnGroup[];
+  flat: boolean;
+  metaOf: (c: CardEntry) => { type?: string; mana?: string; gameChanger?: boolean };
   onPick: (c: CardEntry) => void;
   onMenu: (e: React.MouseEvent, c: CardEntry) => void;
   onPreview: (c: CardEntry) => void;
-  metaOf: (c: CardEntry) => { type?: string; mana?: string; gameChanger?: boolean };
 }): JSX.Element {
-  if (view === "grid") {
+  if (flat) {
     return (
-      <div className="grid grid-cols-6 gap-3 pb-1.5">
-        {cards.map((c) => (
-          <CardTile
+      <ul className="columns-2 gap-x-8 xl:columns-4" data-testid="db-columns-flat">
+        {(groups[0]?.cards ?? []).map((c) => (
+          <CompactCardRow
             key={c.id}
             card={c}
             meta={metaOf(c)}
@@ -730,13 +825,101 @@ function SectionCards({
             onHover={() => onPreview(c)}
           />
         ))}
-      </div>
+      </ul>
     );
   }
   return (
-    <ul className="divide-y divide-neutral-900 rounded-lg thin-border">
+    <div className="columns-2 gap-x-8 xl:columns-4" data-testid="db-columns">
+      {groups.map((g) => (
+        <section key={g.key} className="mb-5 break-inside-avoid" data-testid={`db-colgroup-${g.key}`}>
+          <h3 className="mb-1.5 flex items-center gap-1.5 text-[12px] font-bold leading-tight text-neutral-100">
+            {g.icon && <CardTypeIcon type={g.icon} className="h-3.5 w-3.5 shrink-0 text-neutral-300" />}
+            <span className="truncate">{g.label}</span>
+            <span className="font-normal text-neutral-500">({g.cards.length})</span>
+          </h3>
+          <ul className="space-y-px">
+            {g.cards.map((c) => (
+              <CompactCardRow
+                key={c.id}
+                card={c}
+                meta={metaOf(c)}
+                onPick={() => onPick(c)}
+                onMenu={(e) => onMenu(e, c)}
+                onHover={() => onPreview(c)}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function DeckListColumns({
+  sections,
+  sort,
+  commanderEnabled,
+  typeOf,
+  metaOf,
+  onPick,
+  onMenu,
+  onPreview,
+}: {
+  sections: { zone: string; label: string; cards: CardEntry[] }[];
+  sort: DeckSort;
+  commanderEnabled: boolean;
+  typeOf: (c: CardEntry) => string | undefined;
+  metaOf: (c: CardEntry) => { type?: string; mana?: string; gameChanger?: boolean };
+  onPick: (c: CardEntry) => void;
+  onMenu: (e: React.MouseEvent, c: CardEntry) => void;
+  onPreview: (c: CardEntry) => void;
+}): JSX.Element {
+  return (
+    <>
+      {sections.map(({ zone, label, cards }) => {
+        const copies = cards.reduce((n, c) => n + c.qty, 0);
+        const { groups, flat } = columnGroupsFor(zone, cards, sort, commanderEnabled, typeOf);
+        return (
+          <section key={zone} aria-label={label} className="mb-6 last:mb-0">
+            <SectionHead
+              testid={`db-zone-${zone}`}
+              tag={label}
+              count={`${cards.length} ${cards.length === 1 ? "carta" : "carte"} · ${copies} copie`}
+            />
+            <ColumnGroups
+              groups={groups}
+              flat={flat}
+              metaOf={metaOf}
+              onPick={onPick}
+              onMenu={onMenu}
+              onPreview={onPreview}
+            />
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
+/** Griglia di carte (la vista Lista usa DeckListColumns). */
+function SectionCards({
+  cards,
+  onPick,
+  onMenu,
+  onPreview,
+  metaOf,
+}: {
+  cards: CardEntry[];
+  view?: "grid" | "list";
+  onPick: (c: CardEntry) => void;
+  onMenu: (e: React.MouseEvent, c: CardEntry) => void;
+  onPreview: (c: CardEntry) => void;
+  metaOf: (c: CardEntry) => { type?: string; mana?: string; gameChanger?: boolean };
+}): JSX.Element {
+  return (
+    <div className="grid grid-cols-6 gap-3 pb-1.5">
       {cards.map((c) => (
-        <CardRow
+        <CardTile
           key={c.id}
           card={c}
           meta={metaOf(c)}
@@ -745,7 +928,7 @@ function SectionCards({
           onHover={() => onPreview(c)}
         />
       ))}
-    </ul>
+    </div>
   );
 }
 
@@ -888,6 +1071,29 @@ function CardContextMenu({
         >
           🔍 Ingrandisci
         </button>
+        <div className="flex gap-1 px-1 pb-1">
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => useDeck.getState().setQty(card.id, card.qty - 1)}
+            disabled={card.qty <= 1}
+            data-testid="db-menu-dec"
+            aria-label={`Riduci quantità di ${card.name}`}
+            className="flex-1 rounded panel thin-border px-1.5 py-1 text-xs text-neutral-300 disabled:opacity-40"
+          >
+            − Quantità
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => useDeck.getState().setQty(card.id, card.qty + 1)}
+            data-testid="db-menu-inc"
+            aria-label={`Aumenta quantità di ${card.name}`}
+            className="flex-1 rounded panel thin-border px-1.5 py-1 text-xs text-neutral-300"
+          >
+            + Quantità
+          </button>
+        </div>
         <div className="thin-border my-1 border-t border-neutral-800" />
         <p className="px-2 pb-1 text-[10px] uppercase tracking-wide text-neutral-600">Sposta in</p>
         <div>
@@ -1150,55 +1356,6 @@ function CardTile({
   );
 }
 
-/** Riga compatta per la vista lista. */
-function CardRow({
-  card,
-  meta,
-  onPick,
-  onMenu,
-  onHover,
-}: {
-  card: CardEntry;
-  meta: { type?: string; mana?: string; gameChanger?: boolean };
-  onPick: () => void;
-  onMenu: (e: React.MouseEvent) => void;
-  onHover: () => void;
-}): JSX.Element {
-  return (
-    <li
-      className="flex items-center gap-2 panel px-2 py-1.5"
-      data-testid={`db-card-${card.id}`}
-      onContextMenu={onMenu}
-      onMouseEnter={onHover}
-    >
-      <button
-        type="button"
-        onClick={onPick}
-        aria-label={`Cambia stampa di ${card.name}`}
-        title="Cambia stampa"
-        className="h-12 w-9 shrink-0 overflow-hidden rounded bg-black"
-      >
-        <ArtworkImage stored={card.imageFront} name={card.name} imgClassName="h-full w-full object-cover" />
-      </button>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-xs font-medium">
-          {card.qty}× {card.name} <OwnedBadge card={card} />
-          {meta.gameChanger && (
-            <span className="ml-1 inline-flex align-middle">
-              <GameChangerBadge name={card.name} />
-            </span>
-          )}
-        </p>
-        <p className="truncate text-[11px] text-neutral-500">
-          {[card.setCode, card.collectorNumber].filter(Boolean).join(" · ") || "—"}
-        </p>
-        <MpcChip card={card} />
-      </div>
-      <CardControls card={card} compact={false} />
-    </li>
-  );
-}
-
 /** Chip MPC ID: mostra l'ID arte, click = copia. Solo voci provider mpc. */
 function MpcChip({ card }: { card: CardEntry }): JSX.Element | null {
   const [copied, setCopied] = useState(false);
@@ -1235,66 +1392,4 @@ async function copyMpcId(id: string): Promise<boolean> {
   }
 }
 
-/** Comandi riga: quantità, comandante, EDHREC, rimuovi. Stessi in tile e riga. */
-function CardControls({ card, compact }: { card: CardEntry; compact: boolean }): JSX.Element {
-  const setQty = useDeck((s) => s.setQty);
-  const remove = useDeck((s) => s.remove);
-  const setCommander = useDeck((s) => s.setCommander);
-  const commanderEnabled = useCommanderEnabled();
-  const cmd = commanderEnabled && isCommander(card);
-  return (
-    <div className={`flex items-center gap-1 ${compact ? "mt-1" : ""}`}>
-      <button
-        type="button"
-        onClick={() => setQty(card.id, card.qty - 1)}
-        disabled={card.qty <= 1}
-        aria-label={`Riduci quantità di ${card.name}`}
-        data-testid={`db-dec-${card.id}`}
-        className="panel thin-border rounded px-1.5 py-0.5 text-xs disabled:opacity-40"
-      >
-        −
-      </button>
-      <button
-        type="button"
-        onClick={() => setQty(card.id, card.qty + 1)}
-        aria-label={`Aumenta quantità di ${card.name}`}
-        data-testid={`db-inc-${card.id}`}
-        className="panel thin-border rounded px-1.5 py-0.5 text-xs"
-      >
-        +
-      </button>
-      {commanderEnabled && (
-        <button
-          type="button"
-          onClick={() => setCommander([card.id], !cmd)}
-          aria-pressed={cmd}
-          aria-label={cmd ? `Togli ${card.name} da comandante` : `Segna ${card.name} come comandante`}
-          title="Comandante"
-          className={`rounded px-1.5 py-0.5 text-xs ${cmd ? "bg-red-900 font-bold text-red-100" : "panel thin-border text-neutral-400"}`}
-        >
-          ★
-        </button>
-      )}
-      <button
-        type="button"
-        onClick={() => void openExternal(edhrecCardUrl(card.name))}
-        aria-label={`Apri ${card.name} su EDHREC`}
-        title="Apri su EDHREC"
-        data-testid={`db-edhrec-${card.id}`}
-        className="panel thin-border rounded px-1.5 py-0.5 text-[11px] font-semibold text-neutral-300"
-      >
-        EDHREC ↗
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          if (window.confirm(`Rimuovere ${card.name} dalla lista? (annullabile con Undo)`)) remove(card.id);
-        }}
-        aria-label={`Rimuovi ${card.name}`}
-        className="ml-auto rounded px-1.5 py-0.5 text-xs text-neutral-500 hover:text-red-400"
-      >
-        ✕
-      </button>
-    </div>
-  );
-}
+
