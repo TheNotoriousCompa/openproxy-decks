@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { ArtworkImage } from "@/components/ArtworkImage";
 import { useProjects } from "@/stores/projects";
 import { useDeck } from "@/stores/deck";
 import { usePrint } from "@/stores/print";
@@ -18,7 +19,7 @@ import { fixProjectsTokensBoard } from "@/services/zonefix";
 import { resolveMissingMetas } from "@/services/cardmeta";
 import { cachedMeta, refOf } from "@/lib/cardmetaCache";
 import { DECK_FORMATS, profileOfManifest, sortOfManifest } from "@/lib/deckformats";
-import type { Project } from "@/types";
+import type { CardEntry, Project } from "@/types";
 
 const schema = z.object({
   name: z.string().trim().min(1, "Nome richiesto").max(120),
@@ -49,7 +50,7 @@ export function ProjectsView(): JSX.Element {
   const getFull = useProjects((s) => s.getFull);
   const hydrate = useDeck((s) => s.hydrate);
   const hydratePrint = usePrint((s) => s.hydrate);
-  const goStudio = useUi((s) => s.setTab);
+  const setTab = useUi((s) => s.setTab);
   const { register, handleSubmit, reset, formState, watch } = useForm<Form>({
     resolver: zodResolver(schema),
     defaultValues: { kind: "deck", format: "commander" },
@@ -82,7 +83,7 @@ export function ProjectsView(): JSX.Element {
       setActive(id);
       hydrate(p.manifest.deck, { sortBy: sortOfManifest(p.manifest) });
       hydratePrint(p.manifest.print);
-      goStudio("studio");
+      setTab("deckbuilder");
     } catch {
       /* errore già in store */
     }
@@ -190,6 +191,8 @@ export function ProjectsView(): JSX.Element {
             setCode: c.setCode,
             collectorNumber: c.collectorNumber,
             qty: Math.min(99, Math.max(1, Math.round(c.qty)) * mult),
+            sourceId: p.id,
+            sourceName: p.name,
           });
         }
       }
@@ -230,7 +233,7 @@ export function ProjectsView(): JSX.Element {
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8" role="main" aria-label="Progetti">
+    <div className="mx-auto w-full max-w-[1760px] px-6 py-8" role="main" aria-label="Progetti">
       <div className="mb-6 flex flex-wrap items-end gap-3">
         <div>
           <h1 className="text-2xl font-bold">Progetti</h1>
@@ -250,7 +253,7 @@ export function ProjectsView(): JSX.Element {
               });
               hydrate([], { sortBy: sortOfManifest(p.manifest) });
               setActive(p.id);
-              goStudio("studio");
+              setTab("deckbuilder");
               reset();
             })}
             className="flex flex-wrap items-end gap-2"
@@ -409,75 +412,109 @@ export function ProjectsView(): JSX.Element {
 
       {loading && <p className="text-sm text-neutral-500">Caricamento…</p>}
       {error && <p className="text-sm text-red-400">{error}</p>}
-      <ul className="grid gap-3 sm:grid-cols-2">
+      <ul
+        className="grid gap-4"
+        style={{ gridTemplateColumns: "repeat(auto-fill, minmax(235px, 1fr))" }}
+        data-testid="projects-grid"
+      >
         {summaries.map((p) => {
           const active = activeId === p.id;
           const checked = selected.has(p.id);
           const full = fullProjects.find((x) => x.id === p.id);
           const prof = full ? profileOfManifest(full.manifest) : null;
+          // Preview del comandante (solo formati Commander): senza arte, placeholder con iniziale.
+          const commander = prof?.commanderEnabled ? commanderOf(full?.manifest.deck) : undefined;
+          const initial = p.name.trim().charAt(0).toUpperCase() || "?";
           return (
             <li
               key={p.id}
-              className={`panel-2 thin-border rounded-xl p-5 ${active ? "ring-2 ring-neutral-100" : ""} ${checked ? "border-neutral-400" : ""}`}
+              className={`panel-2 thin-border flex flex-col overflow-hidden rounded-xl ${active ? "ring-2 ring-neutral-100" : ""} ${checked ? "border-neutral-400" : ""}`}
+              data-testid={`project-card-${p.id}`}
             >
-              <div className="flex items-start gap-3">
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => toggle(p.id)}
-                  aria-label={`Seleziona ${p.name}`}
-                  data-testid={`project-select-${p.id}`}
-                  className="mt-1 h-4 w-4 shrink-0 accent-neutral-200"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-base font-semibold">{p.name}</span>
-                    {active && (
-                      <span className="rounded bg-neutral-200 px-1.5 py-px text-[10px] font-bold uppercase text-black">
-                        Attivo
-                      </span>
-                    )}
-                    {prof && (prof.kind === "upgrade" || prof.format !== "commander") && (
-                      <span
-                        className="rounded-full panel thin-border px-2 py-0.5 text-[10px] text-neutral-400"
-                        title={prof.hint}
-                        data-testid={`project-badge-${p.id}`}
-                      >
-                        {prof.label}
-                      </span>
-                    )}
+              <div className="relative aspect-[16/9] w-full overflow-hidden bg-neutral-950">
+                {commander?.imageFront ? (
+                  <ArtworkImage
+                    stored={commander.imageFront}
+                    name={commander.name}
+                    imgClassName="h-full w-full object-cover object-[center_38%]"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center bg-[radial-gradient(circle_at_30%_20%,#2b2b2b,#0a0a0a_72%)]">
+                    <span className="select-none text-5xl font-black tracking-tight text-neutral-800" aria-hidden="true">
+                      {initial}
+                    </span>
                   </div>
-                  <div className="mt-0.5 text-xs text-neutral-400">
-                    {p.deck_count} voci · agg. {new Date(p.updated_at).toLocaleString()}
-                  </div>
+                )}
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/85 to-transparent" />
+                <label className="absolute left-2 top-2 flex h-7 w-7 cursor-pointer items-center justify-center rounded-md bg-black/60">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggle(p.id)}
+                    aria-label={`Seleziona ${p.name}`}
+                    data-testid={`project-select-${p.id}`}
+                    className="h-4 w-4 accent-neutral-200"
+                  />
+                </label>
+                {active && (
+                  <span className="absolute right-2 top-2 rounded bg-neutral-200 px-1.5 py-px text-[10px] font-bold uppercase text-black">
+                    Attivo
+                  </span>
+                )}
+                {commander && (
+                  <span
+                    className="absolute bottom-2 left-2 right-2 truncate text-[11px] font-medium text-neutral-100"
+                    title={`Comandante: ${commander.name}`}
+                  >
+                    {commander.name}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-1 flex-col p-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="line-clamp-2 min-w-0 flex-1 text-sm font-semibold leading-snug" title={p.name}>
+                    {p.name}
+                  </span>
+                  {prof && (prof.kind === "upgrade" || prof.format !== "commander") && (
+                    <span
+                      className="rounded-full panel thin-border px-2 py-0.5 text-[10px] text-neutral-400"
+                      title={prof.hint}
+                      data-testid={`project-badge-${p.id}`}
+                    >
+                      {prof.label}
+                    </span>
+                  )}
                 </div>
+                <div className="mt-1 text-[11px] text-neutral-400">
+                  {p.deck_count} voci · agg. {new Date(p.updated_at).toLocaleString()}
+                </div>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  <button onClick={() => void open(p.id)} className="rounded-lg bg-neutral-200 px-2.5 py-1 text-[11px] font-semibold text-black">
+                    Apri
+                  </button>
+                  <button
+                    onClick={() => {
+                      const n = window.prompt("Rinomina progetto", p.name);
+                      if (n) void rename(p.id, n);
+                    }}
+                    className="panel thin-border rounded-lg px-2.5 py-1 text-[11px]"
+                  >
+                    Rinomina
+                  </button>
+                  <button onClick={() => void duplicate(p.id)} className="panel thin-border rounded-lg px-2.5 py-1 text-[11px]">
+                    Duplica
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (window.confirm(`Eliminare "${p.name}"?`)) void remove(p.id);
+                    }}
+                    className="rounded-lg border border-red-900 bg-red-950/40 px-2.5 py-1 text-[11px] text-red-200"
+                  >
+                    Elimina
+                  </button>
+                </div>
+                <ProjectAssetsRow id={p.id} name={p.name} />
               </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button onClick={() => void open(p.id)} className="rounded-lg bg-neutral-200 px-3 py-1.5 text-xs font-semibold text-black">
-                  Apri
-                </button>
-                <button
-                  onClick={() => {
-                    const n = window.prompt("Rinomina progetto", p.name);
-                    if (n) void rename(p.id, n);
-                  }}
-                  className="panel thin-border rounded-lg px-3 py-1.5 text-xs"
-                >
-                  Rinomina
-                </button>
-                <button onClick={() => void duplicate(p.id)} className="panel thin-border rounded-lg px-3 py-1.5 text-xs">
-                  Duplica
-                </button>
-                <button
-                  onClick={() => {
-                    if (window.confirm(`Eliminare "${p.name}"?`)) void remove(p.id);
-                  }}
-                  className="rounded-lg border border-red-900 bg-red-950/40 px-3 py-1.5 text-xs text-red-200"
-                >
-                  Elimina
-                </button>
-              </div>
-              <ProjectAssetsRow id={p.id} name={p.name} />
             </li>
           );
         })}
@@ -497,6 +534,11 @@ export function ProjectsView(): JSX.Element {
       )}
     </div>
   );
+}
+
+/** Comandante del mazzo (zona o tag), se presente. */
+function commanderOf(deck: CardEntry[] | undefined): CardEntry | undefined {
+  return deck?.find((c) => c.zone === "commander" || c.commander === true);
 }
 
 /** Vero se il riferimento è un file locale (non URL remoto). */

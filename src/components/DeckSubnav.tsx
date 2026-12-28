@@ -2,13 +2,14 @@ import { useProjects } from "@/stores/projects";
 import { useUi } from "@/stores/ui";
 
 const WORKSPACE_TABS: { id: "studio" | "deckbuilder"; label: string }[] = [
-  { id: "studio", label: "Studio" },
   { id: "deckbuilder", label: "DeckBuilder" },
+  { id: "studio", label: "Studio" },
 ];
 
 /**
  * Barra contestuale sotto l'header quando c'è un progetto/mazzo attivo:
- * permette di passare tra Studio e DeckBuilder senza voci fisse nella nav.
+ * permette di passare tra DeckBuilder e Studio senza voci fisse nella nav.
+ * Il nome del progetto non si ripete: è già il titolo nelle due viste.
  */
 export function DeckSubnav(): JSX.Element | null {
   const active = useProjects((s) => s.projects.find((p) => p.id === s.activeId) ?? s.projects[0] ?? null);
@@ -18,16 +19,10 @@ export function DeckSubnav(): JSX.Element | null {
 
   return (
     <div
-      className="panel flex h-10 shrink-0 items-center gap-3 border-b thin-border px-3"
+      className="panel flex h-10 shrink-0 items-center justify-center border-b thin-border px-3"
       data-testid="deck-subnav"
     >
-      <div className="flex min-w-0 items-center gap-2 text-xs">
-        <span className="shrink-0 text-neutral-500">Progetto</span>
-        <span className="max-w-[40vw] truncate font-semibold text-neutral-200" title={active.name}>
-          {active.name}
-        </span>
-      </div>
-      <nav className="ml-auto flex shrink-0 gap-1" aria-label="Workspace del progetto">
+      <nav className="flex gap-1" aria-label="Workspace del progetto">
         {WORKSPACE_TABS.map((t) => {
           const current = tab === t.id;
           return (

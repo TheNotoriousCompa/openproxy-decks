@@ -21,11 +21,11 @@ describe("ProjectsView navigazione (pulsanti veri)", () => {
     useUi.getState().setTab("projects");
   });
 
-  it("Crea → va allo Studio", async () => {
+  it("Crea → apre il DeckBuilder", async () => {
     render(<ProjectsView />);
     fireEvent.change(screen.getByLabelText("Nome nuovo progetto"), { target: { value: "Mazzetto" } });
     fireEvent.click(screen.getByRole("button", { name: "Crea" }));
-    await waitFor(() => expect(useUi.getState().tab).toBe("studio"));
+    await waitFor(() => expect(useUi.getState().tab).toBe("deckbuilder"));
     expect(useProjects.getState().activeId).not.toBeNull();
   });
 
@@ -34,7 +34,7 @@ describe("ProjectsView navigazione (pulsanti veri)", () => {
     fireEvent.change(screen.getByLabelText("Nome nuovo progetto"), { target: { value: "Standard One" } });
     fireEvent.change(screen.getByLabelText("Formato mazzo"), { target: { value: "standard" } });
     fireEvent.click(screen.getByRole("button", { name: "Crea" }));
-    await waitFor(() => expect(useUi.getState().tab).toBe("studio"));
+    await waitFor(() => expect(useUi.getState().tab).toBe("deckbuilder"));
     const p = useProjects.getState().active();
     expect(p?.manifest.kind).toBe("deck");
     expect(p?.manifest.format).toBe("standard");
@@ -50,7 +50,7 @@ describe("ProjectsView navigazione (pulsanti veri)", () => {
     fireEvent.change(screen.getByLabelText("Tipo progetto"), { target: { value: "upgrade" } });
     expect(screen.queryByLabelText("Formato mazzo")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Crea" }));
-    await waitFor(() => expect(useUi.getState().tab).toBe("studio"));
+    await waitFor(() => expect(useUi.getState().tab).toBe("deckbuilder"));
     const p = useProjects.getState().active();
     expect(p?.manifest.kind).toBe("upgrade");
     expect(p?.manifest.format).toBe("other");
@@ -60,15 +60,15 @@ describe("ProjectsView navigazione (pulsanti veri)", () => {
     expect(stored.find((x) => x.id === p?.id)?.manifest.kind).toBe("upgrade");
   });
 
-  it("Apri → va allo Studio e idrata deck+stampa", async () => {
+  it("Apri → apre il DeckBuilder e idrata deck+stampa", async () => {
     render(<ProjectsView />);
     fireEvent.change(screen.getByLabelText("Nome nuovo progetto"), { target: { value: "Uno" } });
     fireEvent.click(screen.getByRole("button", { name: "Crea" }));
-    await waitFor(() => expect(useUi.getState().tab).toBe("studio"));
+    await waitFor(() => expect(useUi.getState().tab).toBe("deckbuilder"));
     useUi.getState().setTab("projects");
     const apri = await screen.findAllByRole("button", { name: "Apri" });
     fireEvent.click(apri[0] as HTMLElement);
-    await waitFor(() => expect(useUi.getState().tab).toBe("studio"));
+    await waitFor(() => expect(useUi.getState().tab).toBe("deckbuilder"));
     expect(useProjects.getState().activeId).not.toBeNull();
   });
 
@@ -76,7 +76,7 @@ describe("ProjectsView navigazione (pulsanti veri)", () => {
     render(<ProjectsView />);
     fireEvent.change(screen.getByLabelText("Nome nuovo progetto"), { target: { value: "Browser" } });
     fireEvent.click(screen.getByRole("button", { name: "Crea" }));
-    await waitFor(() => expect(useUi.getState().tab).toBe("studio"));
+    await waitFor(() => expect(useUi.getState().tab).toBe("deckbuilder"));
     useUi.getState().setTab("projects");
     await screen.findAllByRole("button", { name: "Apri" });
     expect(screen.queryByRole("button", { name: "Svuota immagini" })).toBeNull();

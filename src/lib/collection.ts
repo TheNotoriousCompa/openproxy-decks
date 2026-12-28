@@ -15,6 +15,9 @@ export interface CollectionEntry {
   collectorNumber: string;
   qty: number;
   addedAt: string;
+  /** progetto dal quale la voce è arrivata (es. PDF appena creato) */
+  sourceId?: string;
+  sourceName?: string;
 }
 
 /** Voce da aggiungere (la chiave si deriva sempre da nome+set+numero). */
@@ -23,6 +26,8 @@ export interface CollectionItem {
   setCode?: string;
   collectorNumber?: string;
   qty: number;
+  sourceId?: string;
+  sourceName?: string;
 }
 
 /** Chiave stabile di una stampa: minuscola, trimmata, parti vuote ammesse. */
@@ -45,6 +50,14 @@ function cleanList(raw: unknown): CollectionEntry[] {
     const o = v as Record<string, unknown>;
     if (typeof o.key !== "string" || !o.key || typeof o.name !== "string" || !o.name) continue;
     const qty = typeof o.qty === "number" ? Math.min(9999, Math.max(1, Math.floor(o.qty))) : 1;
+    const sourceId =
+      typeof o.source_id === "string" ? o.source_id.trim() : typeof o.sourceId === "string" ? o.sourceId.trim() : "";
+    const sourceName =
+      typeof o.source_name === "string"
+        ? o.source_name.trim()
+        : typeof o.sourceName === "string"
+          ? o.sourceName.trim()
+          : "";
     out.push({
       key: o.key,
       name: o.name,
@@ -57,6 +70,8 @@ function cleanList(raw: unknown): CollectionEntry[] {
             : "",
       qty,
       addedAt: typeof o.added_at === "string" ? o.added_at : typeof o.addedAt === "string" ? o.addedAt : "",
+      ...(sourceId ? { sourceId } : {}),
+      ...(sourceName ? { sourceName } : {}),
     });
   }
   return out;
@@ -87,6 +102,8 @@ function toBackend(item: CollectionItem): Record<string, unknown> {
     collector_number: (item.collectorNumber ?? "").trim(),
     qty: Math.min(9999, Math.max(1, Math.floor(item.qty))),
     added_at: new Date().toISOString(),
+    source_id: (item.sourceId ?? "").trim(),
+    source_name: (item.sourceName ?? "").trim(),
   };
 }
 
@@ -102,6 +119,8 @@ function fromBackend(raw: unknown): CollectionEntry[] {
         collectorNumber: o.collector_number,
         qty: o.qty,
         addedAt: o.added_at,
+        sourceId: o.source_id,
+        sourceName: o.source_name,
       };
     }),
   );
@@ -171,6 +190,15 @@ export async function clearCollection(): Promise<CollectionEntry[]> {
   return fromBackend(await invoke("collection_clear"));
 }
 
+function withSource(item: CollectionItem): Pick<CollectionEntry, "sourceId" | "sourceName"> {
+  const sourceId = (item.sourceId ?? "").trim();
+  const sourceName = (item.sourceName ?? "").trim();
+  return {
+    ...(sourceId ? { sourceId } : {}),
+    ...(sourceName ? { sourceName } : {}),
+  };
+}
+
 /** Consolida voci con stessa chiave sommando le quantità (per i dialoghi). */
 export function consolidateItems(items: CollectionItem[]): CollectionItem[] {
   const map = new Map<string, CollectionItem>();
@@ -183,8 +211,12 @@ export function consolidateItems(items: CollectionItem[]): CollectionItem[] {
     const collectorNumber = (item.collectorNumber ?? "").trim();
     const key = collectionKey(name, setCode, collectorNumber);
     const prev = map.get(key);
-    if (prev) prev.qty = Math.min(9999, prev.qty + qty);
-    else map.set(key, { name, setCode, collectorNumber, qty });
+    if (prev) {
+      prev.qty = Math.min(9999, prev.qty + qty);
+      if (!prev.sourceId && !prev.sourceName) Object.assign(prev, withSource(item));
+    } else {
+      map.set(key, { name, setCode, collectorNumber, qty, ...withSource(item) });
+    }
   }
   return [...map.values()];
 }
@@ -213,6 +245,7 @@ export function mergeAdd(list: CollectionEntry[], items: CollectionItem[]): Coll
     const existing = out.find((e) => e.key === key);
     if (existing) {
       existing.qty = Math.min(9999, existing.qty + qty);
+      if (!existing.sourceId && !existing.sourceName) Object.assign(existing, withSource(item));
       updated.push({ key, name: existing.name, added: qty, total: existing.qty });
     } else {
       out.push({
@@ -222,6 +255,7 @@ export function mergeAdd(list: CollectionEntry[], items: CollectionItem[]): Coll
         collectorNumber: (item.collectorNumber ?? "").trim(),
         qty,
         addedAt: now,
+        ...withSource(item),
       });
       added.push({ key, name, qty });
     }

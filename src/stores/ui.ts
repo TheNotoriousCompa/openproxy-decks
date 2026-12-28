@@ -54,7 +54,7 @@ function saveStr(key: string, v: string): void {
 export const useUi = create<UiState>()((set) => ({
   tab: (() => {
     try {
-      return localStorage.getItem("proxxied.activeId") ? "studio" : "projects";
+      return localStorage.getItem("proxxied.activeId") ? "deckbuilder" : "projects";
     } catch {
       return "projects";
     }

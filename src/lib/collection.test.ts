@@ -43,6 +43,18 @@ describe("mergeAdd", () => {
     const delta = mergeAdd(start, [{ name: "X", qty: 10 }]);
     expect(delta.list[0]?.qty).toBe(9999);
   });
+
+  it("porta il mazzo di origine e lo completa solo se mancante", () => {
+    const first = mergeAdd([], [{ name: "Sol Ring", qty: 2, sourceId: "p1", sourceName: "Krenko" }]).list;
+    expect(first[0]).toMatchObject({ sourceId: "p1", sourceName: "Krenko" });
+    const again = mergeAdd(first, [{ name: "Sol Ring", qty: 1, sourceId: "p2", sourceName: "Altro" }]);
+    expect(again.list[0]).toMatchObject({ sourceId: "p1", sourceName: "Krenko", qty: 3 });
+    const legacy = mergeAdd(
+      [{ key: "sol ring‖‖", name: "Sol Ring", setCode: "", collectorNumber: "", qty: 1, addedAt: "" }],
+      [{ name: "Sol Ring", qty: 1, sourceId: "p3", sourceName: "Terzo" }],
+    );
+    expect(legacy.list[0]).toMatchObject({ sourceId: "p3", sourceName: "Terzo", qty: 2 });
+  });
 });
 
 describe("missingForDeck", () => {

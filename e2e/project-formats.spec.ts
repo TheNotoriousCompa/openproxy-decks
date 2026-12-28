@@ -78,7 +78,7 @@ test("creazione progetto: formato non-Commander e tipo Lista", async ({ page }) 
   await page.screenshot({ path: "C:/Users/win7/AppData/Local/Temp/opencode/shots/project-upgrade-form.png" });
   await page.getByRole("button", { name: "Crea", exact: true }).click();
   await expect(
-    page.getByRole("navigation", { name: "Workspace del progetto" }).getByRole("button", { name: "Studio" }),
+    page.getByRole("navigation", { name: "Workspace del progetto" }).getByRole("button", { name: "DeckBuilder" }),
   ).toHaveAttribute("aria-pressed", "true");
 
   const storedUpgrade = await page.evaluate(() => {
@@ -98,7 +98,7 @@ test("creazione progetto: formato non-Commander e tipo Lista", async ({ page }) 
   await page.screenshot({ path: "C:/Users/win7/AppData/Local/Temp/opencode/shots/project-standard-form.png" });
   await page.getByRole("button", { name: "Crea", exact: true }).click();
   await expect(
-    page.getByRole("navigation", { name: "Workspace del progetto" }).getByRole("button", { name: "Studio" }),
+    page.getByRole("navigation", { name: "Workspace del progetto" }).getByRole("button", { name: "DeckBuilder" }),
   ).toHaveAttribute("aria-pressed", "true");
   const storedStd = await page.evaluate(() => {
     const list = JSON.parse(localStorage.getItem("proxxied.fallback.projects") ?? "[]") as {

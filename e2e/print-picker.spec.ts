@@ -69,8 +69,9 @@ test("print-picker: 80% + Apply to all aggiorna tutte le copie omonime", async (
 
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 30000 });
 
-  // Studio è la tab di default: celle dei fogli pronte
-  // (sw-1 ha qty 2 → due celle con lo stesso testid)
+  // Il progetto apre il DeckBuilder di default: passa allo Studio per i fogli.
+  await page.getByTestId("subnav-studio").click();
+  // celle dei fogli pronte (sw-1 ha qty 2 → due celle con lo stesso testid)
   const cellsSw1 = page.getByTestId("sheet-cell-sw-1");
   await expect(cellsSw1.first()).toBeVisible({ timeout: 15000 });
   await expect(cellsSw1).toHaveCount(2);

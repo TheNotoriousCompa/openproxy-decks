@@ -69,6 +69,8 @@ test("anteprima fogli: overlay statistiche solo sulla prima pagina", async ({ pa
 
   await page.addInitScript(seedProject, project);
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 30000 });
+  // Il progetto apre il DeckBuilder di default: passa allo Studio per i fogli.
+  await page.getByTestId("subnav-studio").click();
 
   const overlay = page.getByTestId("sheet-stats-overlay");
   await expect(overlay).toHaveText("2 pagine · 13 carte · 11 maindeck · 1 deck · 3 token", { timeout: 15000 });

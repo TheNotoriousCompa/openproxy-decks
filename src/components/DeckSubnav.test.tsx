@@ -19,16 +19,19 @@ describe("DeckSubnav", () => {
       ],
       activeId: "p1",
     });
-    useUi.getState().setTab("studio");
+    useUi.getState().setTab("deckbuilder");
   });
 
-  it("sotto l'header mostra il progetto attivo con Studio e DeckBuilder", () => {
+  it("centra DeckBuilder e Studio senza ripetere il nome del progetto", () => {
     render(<DeckSubnav />);
-    expect(screen.getByTestId("deck-subnav")).toHaveTextContent("Ur Dragon");
-    expect(screen.getByTestId("subnav-studio")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByTestId("subnav-deckbuilder")).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(screen.getByTestId("subnav-deckbuilder"));
-    expect(useUi.getState().tab).toBe("deckbuilder");
+    const bar = screen.getByTestId("deck-subnav");
+    expect(bar).not.toHaveTextContent("Ur Dragon");
+    expect(bar).not.toHaveTextContent("Progetto");
+    expect(bar.className).toContain("justify-center");
+    expect(screen.getByTestId("subnav-deckbuilder")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("subnav-studio")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByTestId("subnav-studio"));
+    expect(useUi.getState().tab).toBe("studio");
   });
 
   it("senza progetto attivo non compare", () => {

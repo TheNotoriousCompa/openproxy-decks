@@ -625,10 +625,21 @@ export function DeckBuilderView(): JSX.Element {
 /** Dialogo "aggiungi mazzo alla collezione": anteprima delta, poi un click. */
 function CollectDeckDialog({ onClose, onDone }: { onClose: () => void; onDone: (msg: string) => void }): JSX.Element {
   const deck = useDeck((s) => s.deck);
+  const activeId = useProjects((s) => s.activeId);
+  const projectName = useProjects((s) => s.projects.find((p) => p.id === s.activeId)?.name ?? "");
   const entries = useCollection((s) => s.entries);
   const add = useCollection((s) => s.add);
   const [busy, setBusy] = useState(false);
-  const items = useMemo(() => consolidateItems(deck.map(deckEntryToItem)), [deck]);
+  const items = useMemo(
+    () =>
+      consolidateItems(
+        deck.map((c) => ({
+          ...deckEntryToItem(c),
+          ...(activeId ? { sourceId: activeId, sourceName: projectName } : {}),
+        })),
+      ),
+    [deck, activeId, projectName],
+  );
   const delta = useMemo(() => mergeAdd(entries, items), [entries, items]);
   const totalQty = items.reduce((n, i) => n + i.qty, 0);
 
@@ -1157,7 +1168,14 @@ function CardContextMenu({
           type="button"
           role="menuitem"
           onClick={() => {
-            void useCollection.getState().add([deckEntryToItem(card)]);
+            const st = useProjects.getState();
+            const active = st.projects.find((p) => p.id === st.activeId);
+            void useCollection.getState().add([
+              {
+                ...deckEntryToItem(card),
+                ...(st.activeId ? { sourceId: st.activeId, sourceName: active?.name ?? "" } : {}),
+              },
+            ]);
             onClose();
           }}
           data-testid="db-menu-collect"

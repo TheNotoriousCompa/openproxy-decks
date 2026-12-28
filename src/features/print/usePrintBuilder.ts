@@ -265,12 +265,16 @@ export function usePrintBuilder(): PrintBuilderApi {
       setLastPdf({ path: res.path, dir: outDir });
       // "Vuoi aggiungere questo deck alla tua collezione?": solo le carte
       // davvero stampate (con artwork, flag considering/token rispettati).
+      const source =
+        projectId !== "unassigned"
+          ? { sourceId: projectId, sourceName: projectName ?? "" }
+          : {};
       st.setCollectItems(
         consolidateItems(
           currentDeck
             .filter((c) => (includeConsidering || c.zone !== "considering") && (includeTokens || c.zone !== "tokens"))
             .filter((c) => c.imageFront)
-            .map(deckEntryToItem),
+            .map((c) => ({ ...deckEntryToItem(c), ...source })),
         ),
       );
       // Verifica dimensionale automatica (100% + delta stampante ±0.3%).

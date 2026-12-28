@@ -215,6 +215,46 @@ describe("CollectionView", () => {
     expect(screen.queryByTestId("collection-tile-negate‖‖")).toBeNull();
   });
 
+  it("orfane: PDF di origine, poi tasto destro → Aggiungi a <mazzo>", async () => {
+    useProjects.setState({
+      projects: [
+        project("p1", "Krenko", [
+          { id: "c1", name: "Sol Ring", qty: 2, zone: "main", provider: "custom", setCode: "LTR", collectorNumber: "1", hasBack: false, sortOrder: 0 },
+        ]),
+        project("p2", "Ur Dragon", []),
+      ],
+      activeId: null,
+    });
+    useCollection.setState({
+      entries: [
+        {
+          key: "negate‖‖", name: "Negate", setCode: "", collectorNumber: "", qty: 1, addedAt: "",
+          sourceId: "p1", sourceName: "Krenko",
+        },
+      ],
+      loaded: true,
+      loading: false,
+    });
+    render(<CollectionView />);
+    const usage = screen.getByTestId("collection-usage-negate‖‖");
+    expect(usage).toHaveTextContent("PDF creato assieme a: Krenko");
+    expect(usage).toHaveTextContent("Orfana");
+
+    fireEvent.contextMenu(screen.getByTestId("collection-tile-negate‖‖"));
+    const menu = screen.getByTestId("collection-context-menu");
+    expect(menu).toHaveTextContent("Aggiungi a");
+    expect(screen.getByTestId("collection-addto-p2")).toHaveTextContent("Ur Dragon");
+    fireEvent.click(screen.getByTestId("collection-addto-p2"));
+
+    await waitFor(() =>
+      expect(useProjects.getState().projects.find((p) => p.id === "p2")?.manifest.deck).toHaveLength(1),
+    );
+    const added = useProjects.getState().projects.find((p) => p.id === "p2")!.manifest.deck[0]!;
+    expect(added).toMatchObject({ name: "Negate", qty: 1, zone: "main" });
+    expect(screen.queryByTestId("collection-context-menu")).toBeNull();
+    expect(screen.getByTestId("collection-usage-negate‖‖")).toHaveTextContent("In uso · Ur Dragon ×1");
+  });
+
   it("vista lista e griglia", () => {
     useCollection.setState({
       entries: [{ key: "negate‖‖", name: "Negate", setCode: "", collectorNumber: "", qty: 1, addedAt: "" }],

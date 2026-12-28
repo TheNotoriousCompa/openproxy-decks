@@ -24,6 +24,11 @@ pub struct CollectionEntry {
     pub qty: i64,
     #[serde(default)]
     pub added_at: String,
+    /// progetto da cui è stata aggiunta la voce (es. PDF appena creato)
+    #[serde(default)]
+    pub source_id: String,
+    #[serde(default)]
+    pub source_name: String,
 }
 
 pub fn validate_entry(v: &serde_json::Value) -> Result<CollectionEntry, String> {
@@ -50,7 +55,24 @@ pub fn validate_entry(v: &serde_json::Value) -> Result<CollectionEntry, String> 
         return Err("quantità collezione non valida (1..9999)".into());
     }
     let added_at = str_field("added_at");
-    Ok(CollectionEntry { key, name, set_code, collector_number, qty, added_at })
+    let source_id = str_field("source_id");
+    if source_id.len() > 80 {
+        return Err("source id collezione non valido".into());
+    }
+    let source_name = str_field("source_name");
+    if source_name.len() > 200 {
+        return Err("source name collezione non valido".into());
+    }
+    Ok(CollectionEntry {
+        key,
+        name,
+        set_code,
+        collector_number,
+        qty,
+        added_at,
+        source_id,
+        source_name,
+    })
 }
 
 fn read_list(handle: &tauri::AppHandle) -> Vec<CollectionEntry> {
@@ -85,6 +107,13 @@ pub async fn collection_add(
                 existing.qty = (existing.qty + item.qty).min(MAX_QTY);
                 if existing.name != item.name {
                     existing.name = item.name.clone();
+                }
+                if existing.source_id.is_empty()
+                    && existing.source_name.is_empty()
+                    && (!item.source_id.is_empty() || !item.source_name.is_empty())
+                {
+                    existing.source_id = item.source_id.clone();
+                    existing.source_name = item.source_name.clone();
                 }
             }
             None => list.push(item),
@@ -150,6 +179,16 @@ mod tests {
         assert!(validate_entry(&item("k", MAX_QTY + 1)).is_err());
         assert!(validate_entry(&item("k", 1)).unwrap().collector_number == "1");
         assert!(validate_entry(&serde_json::json!({"key": "k", "name": "", "qty": 1})).is_err());
+        let with_source = validate_entry(&serde_json::json!({
+            "key": "k", "name": "Sol Ring", "qty": 1,
+            "source_id": "p1", "source_name": "Krenko",
+        }))
+        .unwrap();
+        assert_eq!(with_source.source_id, "p1");
+        assert_eq!(with_source.source_name, "Krenko");
+        // sorgente opzionale anche nei dati legacy
+        let legacy = validate_entry(&serde_json::json!({"key": "k", "name": "Sol Ring", "qty": 1})).unwrap();
+        assert!(legacy.source_id.is_empty());
     }
 
     #[test]

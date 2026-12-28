@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArtworkImage } from "@/components/ArtworkImage";
 import { ArtLightbox, type LightboxItem } from "@/components/ArtLightbox";
 import { useCollection } from "@/stores/collection";
 import { useProjects } from "@/stores/projects";
+import { useDeck } from "@/stores/deck";
+import { backend } from "@/services/backend";
 import { useCardMeta, typeCacheKey } from "@/hooks/useCardTypes";
 import { prettyManaCost } from "@/lib/scryart";
 import type { CardMeta } from "@/services/cardfinder";
+import type { Project } from "@/types";
 import type { CollectionEntry, DeckUsage } from "@/lib/collection";
 import {
   collectionUsage,
@@ -36,6 +39,8 @@ export function CollectionView(): JSX.Element {
   const [useFilter, setUseFilter] = useState<"all" | "used" | "orphan">("all");
   /** lightbox tutto-schermo: indice nella lista visibile (ordina/cerca e segue) */
   const [lightIdx, setLightIdx] = useState<number | null>(null);
+  /** menu contestuale (tasto destro): {key, x, y} o null */
+  const [menu, setMenu] = useState<{ key: string; x: number; y: number } | null>(null);
 
   useEffect(() => {
     if (!loaded) void load();
@@ -45,6 +50,24 @@ export function CollectionView(): JSX.Element {
 
   /** Uso in mainboard per stampa (main + comandante di ogni progetto). */
   const usage = useMemo(() => collectionUsage(projects), [projects]);
+
+  /** Nome del mazzo di origine ("PDF creato assieme a"): segue rinomine, ripiega sul nome salvato. */
+  const sourceOf = useCallback(
+    (e: CollectionEntry): string => {
+      if (e.sourceId) {
+        const p = projects.find((x) => x.id === e.sourceId);
+        if (p) return p.name;
+      }
+      return e.sourceName ?? "";
+    },
+    [projects],
+  );
+
+  const openMenu = (ev: React.MouseEvent, key: string): void => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    setMenu({ key, x: ev.clientX, y: ev.clientY });
+  };
 
   /**
    * Artwork per voce (solo display, mai cambiabile da qui): la stampa che hai
@@ -140,9 +163,70 @@ export function CollectionView(): JSX.Element {
         setCode: m.setCode,
         collectorNumber: m.collectorNumber,
         qty: m.need,
+        sourceId: missingDeck.project.id,
+        sourceName: missingDeck.project.name,
       })),
     );
     setStatus(`${missingDeck.missing.length} stampe aggiunte alla collezione.`);
+  };
+
+  /**
+   * Aggiunge una copia della voce (la stampa posseduta) alla main zone del mazzo
+   * scelto. Se è il progetto attivo usa il deck live (undo + autosave), altrimenti
+   * aggiorna e salva il manifest; in entrambi i casi l'uso in collezione cambia subito.
+   */
+  const addToProject = async (entry: CollectionEntry, project: Project): Promise<void> => {
+    setMenu(null);
+    try {
+      const state = useProjects.getState();
+      const target = state.projects.find((p) => p.id === project.id) ?? project;
+      const full =
+        target.id === state.activeId
+          ? target
+          : await state.getFull(target.id).catch(() => target);
+      const base = {
+        name: entry.name,
+        qty: 1,
+        zone: "main" as const,
+        provider: "scryfall" as const,
+        setCode: entry.setCode || undefined,
+        collectorNumber: entry.collectorNumber || undefined,
+        imageFront: artOf(entry.key, entry),
+        hasBack: false,
+      };
+      const now = new Date().toISOString();
+      let updated: Project;
+      if (target.id === state.activeId) {
+        useDeck.getState().add(base);
+        updated = {
+          ...target,
+          updated_at: now,
+          manifest: { ...target.manifest, deck: useDeck.getState().deck },
+        };
+      } else {
+        const src = full && Array.isArray(full.manifest?.deck) ? full : target;
+        updated = {
+          ...src,
+          updated_at: now,
+          manifest: {
+            ...src.manifest,
+            deck: [
+              ...src.manifest.deck,
+              { ...base, id: newEntryId(), sortOrder: src.manifest.deck.length },
+            ],
+          },
+        };
+      }
+      await backend.saveManifest(updated);
+      useProjects.setState((s) => ({
+        projects: s.projects.some((p) => p.id === updated.id)
+          ? s.projects.map((p) => (p.id === updated.id ? updated : p))
+          : [...s.projects, updated],
+      }));
+      setStatus(`${entry.name} aggiunta a ${updated.name}.`);
+    } catch (e) {
+      setStatus(`Aggiunta non riuscita: ${e instanceof Error ? e.message : String(e)}`);
+    }
   };
 
   /** Voci visibili come item lightbox (la stampa resta quella posseduta). */
@@ -151,22 +235,27 @@ export function CollectionView(): JSX.Element {
       visible.map((e) => {
         const m = metaByKey.get(e.key);
         const u = usage.get(e.key);
+        const source = u ? "" : sourceOf(e);
         const sub = [
           `${e.qty}×`,
           m?.typeLine,
           setLabelOf(e),
           priceOf(m),
-          u ? `in uso in ${u.decks.length}` : "orfana",
+          u
+            ? `in uso in ${u.decks.length}`
+            : source
+              ? `PDF creato assieme a: ${source} · orfana`
+              : "orfana",
         ]
           .filter(Boolean)
           .join(" · ");
         return { src: artOf(e.key, e), name: e.name, sub };
       }),
-    [visible, metaByKey, artOf, usage],
+    [visible, metaByKey, artOf, usage, sourceOf],
   );
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-6" role="main" aria-label="Collezione">
+    <div className="mx-auto w-full max-w-[1760px] space-y-4 px-6 py-6" role="main" aria-label="Collezione">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-bold">Collezione</h1>
         <p className="text-xs text-neutral-400" aria-live="polite" data-testid="collection-totals">
@@ -317,8 +406,8 @@ export function CollectionView(): JSX.Element {
       )}
       {view === "grid" ? (
         <div
-          className="grid gap-2"
-          style={{ gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))" }}
+          className="grid gap-3"
+          style={{ gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))" }}
           data-testid="collection-grid"
         >
           {visible.map((e, i) => (
@@ -328,7 +417,9 @@ export function CollectionView(): JSX.Element {
               art={artOf(e.key, e)}
               meta={metaByKey.get(e.key)}
               use={usage.get(e.key)}
+              source={usage.has(e.key) ? "" : sourceOf(e)}
               onZoom={() => setLightIdx(i)}
+              onMenu={(ev) => openMenu(ev, e.key)}
             />
           ))}
         </div>
@@ -341,7 +432,9 @@ export function CollectionView(): JSX.Element {
               art={artOf(e.key, e)}
               meta={metaByKey.get(e.key)}
               use={usage.get(e.key)}
+              source={usage.has(e.key) ? "" : sourceOf(e)}
               onZoom={() => setLightIdx(i)}
+              onMenu={(ev) => openMenu(ev, e.key)}
             />
           ))}
         </ul>
@@ -354,6 +447,21 @@ export function CollectionView(): JSX.Element {
           onClose={() => setLightIdx(null)}
         />
       )}
+      {menu &&
+        (() => {
+          const entry = entries.find((e) => e.key === menu.key);
+          if (!entry) return null;
+          return (
+            <CollectionContextMenu
+              entry={entry}
+              projects={projects}
+              x={menu.x}
+              y={menu.y}
+              onAdd={(e, p) => void addToProject(e, p)}
+              onClose={() => setMenu(null)}
+            />
+          );
+        })()}
 
       {entries.length > 0 && (
         <div>
@@ -405,12 +513,34 @@ function setLabelOf(e: { setCode: string; collectorNumber: string }): string {
   return [e.setCode.toUpperCase(), e.collectorNumber].filter(Boolean).join(" ");
 }
 
+function newEntryId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
+}
+
 /** Uso in mainboard: verde con mazzi, grigio "Orfana" se in nessun mazzo. */
-function UsageLine({ entryKey, use }: { entryKey: string; use?: DeckUsage }): JSX.Element {
+function UsageLine({
+  entryKey,
+  use,
+  source,
+}: {
+  entryKey: string;
+  use?: DeckUsage;
+  source?: string;
+}): JSX.Element {
   if (!use) {
     return (
-      <span className="text-[10px] text-neutral-600" data-testid={`collection-usage-${entryKey}`}>
-        Orfana
+      <span className="block min-w-0" data-testid={`collection-usage-${entryKey}`}>
+        {source && (
+          <span
+            className="block truncate text-[10px] text-neutral-500"
+            title={`PDF creato assieme a: ${source}`}
+          >
+            PDF creato assieme a: {source}
+          </span>
+        )}
+        <span className="block text-[10px] text-neutral-600">Orfana</span>
       </span>
     );
   }
@@ -419,12 +549,79 @@ function UsageLine({ entryKey, use }: { entryKey: string; use?: DeckUsage }): JS
     use.decks.length <= 2 ? names.join(" · ") : `${names.slice(0, 2).join(" · ")} +${use.decks.length - 2}`;
   return (
     <span
-      className="truncate text-[10px] font-medium text-green-400/90"
+      className="block truncate text-[10px] font-medium text-green-400/90"
       title={`In mainboard in: ${names.join(", ")} (totale ${use.totalCopies} copie)`}
       data-testid={`collection-usage-${entryKey}`}
     >
       In uso · {short}
     </span>
+  );
+}
+
+/** Menu tasto destro su una voce: "Aggiungi a" + elenco progetti. */
+function CollectionContextMenu({
+  entry,
+  projects,
+  x,
+  y,
+  onAdd,
+  onClose,
+}: {
+  entry: CollectionEntry;
+  projects: Project[];
+  x: number;
+  y: number;
+  onAdd: (entry: CollectionEntry, project: Project) => void;
+  onClose: () => void;
+}): JSX.Element {
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") onClose();
+    };
+    const onDown = (e: MouseEvent): void => {
+      if (!menuRef.current?.contains(e.target as Node)) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onDown);
+    };
+  }, [onClose]);
+
+  const left = Math.max(4, Math.min(x, window.innerWidth - 252));
+  const top = Math.max(4, Math.min(y, window.innerHeight - 260));
+  return (
+    <div
+      ref={menuRef}
+      role="menu"
+      aria-label={`Azioni per ${entry.name}`}
+      data-testid="collection-context-menu"
+      className="panel-2 thin-border fixed z-50 w-60 overflow-y-auto overscroll-contain rounded p-1 shadow-xl"
+      style={{ left, top, maxHeight: "calc(100vh - 16px)" }}
+    >
+      <p className="truncate px-2 py-1 text-[11px] font-bold text-neutral-400">{entry.name}</p>
+      <div className="thin-border my-1 border-t border-neutral-800" />
+      <p className="px-2 pb-1 pt-0.5 text-[10px] uppercase tracking-wide text-neutral-600">Aggiungi a</p>
+      {projects.length === 0 ? (
+        <p className="px-2 py-1 text-[11px] text-neutral-500">Nessun progetto</p>
+      ) : (
+        projects.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            role="menuitem"
+            onClick={() => onAdd(entry, p)}
+            title={`Aggiungi ${entry.name} a ${p.name}`}
+            data-testid={`collection-addto-${p.id}`}
+            className="block w-full truncate rounded px-2 py-1.5 text-left text-xs text-neutral-200 hover:bg-neutral-800"
+          >
+            {p.name}
+          </button>
+        ))
+      )}
+    </div>
   );
 }
 
@@ -519,13 +716,17 @@ function CollectionTile({
   art,
   meta,
   use,
+  source,
   onZoom,
+  onMenu,
 }: {
   entry: CollectionEntry;
   art: string;
   meta?: CardMeta;
   use?: DeckUsage;
+  source?: string;
   onZoom: () => void;
+  onMenu: (e: React.MouseEvent) => void;
 }): JSX.Element {
   const cost = prettyManaCost(meta?.manaCost);
   const price = priceOf(meta);
@@ -533,6 +734,7 @@ function CollectionTile({
     <div
       className="overflow-hidden rounded-[10px] thin-border panel"
       data-testid={`collection-tile-${entry.key}`}
+      onContextMenu={onMenu}
     >
       <button
         type="button"
@@ -562,9 +764,9 @@ function CollectionTile({
           {meta?.typeLine ?? "tipo in risoluzione…"}
         </p>
         <p className="truncate text-[10px] text-neutral-500">{setLabelOf(entry) || "stampa senza set"}</p>
-        <p className="mb-2 truncate">
-          <UsageLine entryKey={entry.key} use={use} />
-        </p>
+        <div className="mb-2 min-w-0">
+          <UsageLine entryKey={entry.key} use={use} source={source} />
+        </div>
         <div className="flex items-center justify-between">
           <QtyStepper entryKey={entry.key} name={entry.name} qty={entry.qty} compact />
           <RemoveButton entryKey={entry.key} name={entry.name} />
@@ -580,13 +782,17 @@ function CollectionRow({
   art,
   meta,
   use,
+  source,
   onZoom,
+  onMenu,
 }: {
   entry: CollectionEntry;
   art: string;
   meta?: CardMeta;
   use?: DeckUsage;
+  source?: string;
   onZoom: () => void;
+  onMenu: (e: React.MouseEvent) => void;
 }): JSX.Element {
   const sub = [meta?.typeLine ?? "tipo in risoluzione…", setLabelOf(entry), prettyManaCost(meta?.manaCost), priceOf(meta)]
     .filter(Boolean)
@@ -595,6 +801,7 @@ function CollectionRow({
     <li
       className="panel-2 thin-border flex items-center gap-2 rounded px-2 py-1.5"
       data-testid={`collection-row-${entry.key}`}
+      onContextMenu={onMenu}
     >
       <button
         type="button"
@@ -611,8 +818,8 @@ function CollectionRow({
         <span className="block truncate text-[11px] text-neutral-500" data-testid={`collection-type-${entry.key}`}>
           {sub}
         </span>
-        <span className="block truncate">
-          <UsageLine entryKey={entry.key} use={use} />
+        <span className="block min-w-0">
+          <UsageLine entryKey={entry.key} use={use} source={source} />
         </span>
       </span>
       <QtyStepper entryKey={entry.key} name={entry.name} qty={entry.qty} />
