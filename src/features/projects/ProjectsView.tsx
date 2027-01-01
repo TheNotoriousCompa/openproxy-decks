@@ -623,8 +623,8 @@ function ProjectAssetsRow({ id, name }: { id: string; name: string }): JSX.Eleme
   };
 
   return (
-    <div className="mt-3 border-t thin-border pt-3" aria-live="polite">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="mt-3 border-t thin-border pt-3 text-center" aria-live="polite">
+      <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
         <svg
           aria-hidden="true"
           width="14"
@@ -655,16 +655,16 @@ function ProjectAssetsRow({ id, name }: { id: string; name: string }): JSX.Eleme
             </>
           )}
         </span>
-        <button
-          type="button"
-          onClick={() => void svuota()}
-          disabled={busy || empty}
-          title="Cancella i file immagine locali (nomi e stampe restano nel deck)"
-          className="ml-auto rounded-lg bg-neutral-800 px-3 py-1.5 text-[11px] font-medium text-neutral-300 hover:bg-neutral-700 disabled:opacity-40"
-        >
-          {busy ? "Svuotamento…" : "Svuota immagini"}
-        </button>
       </div>
+      <button
+        type="button"
+        onClick={() => void svuota()}
+        disabled={busy || empty}
+        title="Cancella i file immagine locali (nomi e stampe restano nel deck)"
+        className="mx-auto mt-2 block rounded-lg bg-neutral-800 px-3 py-1.5 text-[11px] font-medium text-neutral-300 hover:bg-neutral-700 disabled:opacity-40"
+      >
+        {busy ? "Svuotamento…" : "Svuota immagini"}
+      </button>
       {status && <span className="mt-1.5 block text-[11px] text-neutral-400">{status}</span>}
     </div>
   );
