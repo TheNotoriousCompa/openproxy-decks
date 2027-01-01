@@ -1,4 +1,5 @@
 import type { PrintOption, ProviderCard } from "@/types";
+import { scryfallFetch } from "@/services/scryfallHttp";
 import { scryfallCardSchema, scryfallListSchema } from "@/lib/schemas";
 
 export interface CardProvider {
@@ -23,7 +24,7 @@ async function fetchJson<T>(url: string, signal: AbortSignal, timeoutMs = 12000)
   signal.addEventListener("abort", onAbort, { once: true });
   const timer = window.setTimeout(() => ctrl.abort(new Error("timeout")), timeoutMs);
   try {
-    const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" } });
+    const res = await scryfallFetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" } });
     if (!res.ok) throw new Error(`Scryfall ${res.status}`);
     return (await res.json()) as T;
   } finally {

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { scryfallFetch } from "@/services/scryfallHttp";
 import { typeCacheKey, type TypeRef } from "@/services/cardfinder";
 
 const API = "https://api.scryfall.com";
@@ -43,7 +44,7 @@ export async function fetchCardDetails(ref: TypeRef, signal: AbortSignal): Promi
           ref.setCode ? `&set=${encodeURIComponent(ref.setCode.trim().toLowerCase())}` : ""
         }`;
   try {
-    const res = await fetch(url, { signal, headers: { Accept: "application/json" } });
+    const res = await scryfallFetch(url, { signal, headers: { Accept: "application/json" } });
     if (!res.ok) return null;
     const c = (await res.json()) as ScryfallCard;
     const faces = Array.isArray(c.card_faces) ? c.card_faces : [];

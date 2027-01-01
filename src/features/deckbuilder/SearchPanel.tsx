@@ -3,6 +3,7 @@ import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { ArtworkImage } from "@/components/ArtworkImage";
 import { openExternal } from "@/lib/external";
 import { edhrecCommanderUrl } from "@/lib/edhrec";
+import { scryfallFetch } from "@/services/scryfallHttp";
 import { isMassLandDenial, computeBracket, BRACKET_LABEL } from "@/lib/bracket";
 import { findMeta } from "@/lib/cardmetaCache";
 import { useCardMeta } from "@/hooks/useCardTypes";
@@ -876,7 +877,7 @@ async function fetchTypeCatalog(signal: AbortSignal): Promise<TypeCatalog> {
   const results = await Promise.all(
     CATALOG_GROUPS.map(async (g) => {
       try {
-        const res = await fetch(g.url, {
+        const res = await scryfallFetch(g.url, {
           signal,
           headers: { Accept: "application/json" },
         });

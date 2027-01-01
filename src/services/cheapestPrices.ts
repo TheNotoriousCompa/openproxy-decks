@@ -1,4 +1,5 @@
 import { isBasicLandName } from "@/lib/edhpowerlevel";
+import { scryfallFetch } from "@/services/scryfallHttp";
 
 /**
  * Prezzi minimi disponibili in USD per carta (metodologia EDHPowerLevel).
@@ -13,8 +14,7 @@ import { isBasicLandName } from "@/lib/edhpowerlevel";
 
 const LS_KEY = "proxxied.cheapestUsd.v1";
 const TTL_MS = 24 * 60 * 60 * 1000;
-const REQUEST_GAP_MS = 170;
-const MAX_RETRIES = 3;
+const REQUEST_GAP_MS = 20;
 
 interface PriceEntry {
   usd: number;
@@ -93,24 +93,17 @@ export function subscribeCheapestPrices(fn: () => void): () => void {
 async function fetchCheapestUsd(name: string): Promise<number | null> {
   const q = encodeURIComponent(`!"${canonicalName(name)}" usd>0`);
   const url = `https://api.scryfall.com/cards/search?q=${q}&unique=prints&order=usd&dir=asc`;
-  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-    try {
-      const res = await fetch(url, { headers: { Accept: "application/json" } });
-      if (res.status === 429) {
-        await sleep(1400 * (attempt + 1));
-        continue;
-      }
-      if (res.status === 404) return 0;
-      if (!res.ok) return null;
-      const json = (await res.json()) as { data?: { prices?: { usd?: string | null } }[] };
-      const raw = json.data?.[0]?.prices?.usd;
-      const n = raw ? Number.parseFloat(raw) : 0;
-      return Number.isFinite(n) ? n : 0;
-    } catch {
-      await sleep(700);
-    }
+  try {
+    const res = await scryfallFetch(url, { headers: { Accept: "application/json" } });
+    if (res.status === 404) return 0;
+    if (!res.ok) return null;
+    const json = (await res.json()) as { data?: { prices?: { usd?: string | null } }[] };
+    const raw = json.data?.[0]?.prices?.usd;
+    const n = raw ? Number.parseFloat(raw) : 0;
+    return Number.isFinite(n) ? n : 0;
+  } catch {
+    return null;
   }
-  return null;
 }
 
 async function pump(): Promise<void> {

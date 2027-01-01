@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { scryfallFetch } from "@/services/scryfallHttp";
 import { collectionKey } from "@/lib/collection";
 import { isExtraTurn, isMassLandDenial } from "@/lib/bracket";
 
@@ -235,7 +236,7 @@ export interface SearchResult {
 }
 
 async function fetchSearch(url: string, signal: AbortSignal): Promise<SearchResult> {
-  const res = await fetch(url, { signal, headers: { Accept: "application/json" } });
+  const res = await scryfallFetch(url, { signal, headers: { Accept: "application/json" } });
   if (res.status === 404) return { hits: [], total: 0, hasMore: false };
   if (!res.ok) throw new Error(`Scryfall ${res.status}`);
   const json = (await res.json()) as { data?: unknown[]; total_cards?: number; has_more?: boolean };
@@ -262,7 +263,7 @@ export async function fetchCommanderIdentity(
   name: string,
   signal: AbortSignal,
 ): Promise<string[] | null> {
-  const res = await fetch(`${API}/cards/named?exact=${encodeURIComponent(name)}`, {
+  const res = await scryfallFetch(`${API}/cards/named?exact=${encodeURIComponent(name)}`, {
     signal,
     headers: { Accept: "application/json" },
   });
@@ -367,7 +368,7 @@ export interface CardMeta {
 
 async function fetchMeta(url: string, signal: AbortSignal): Promise<CardMeta | null> {
   try {
-    const res = await fetch(url, { signal, headers: { Accept: "application/json" } });
+    const res = await scryfallFetch(url, { signal, headers: { Accept: "application/json" } });
     if (!res.ok) return null;
     return metaFromCard(await res.json());
   } catch {
@@ -455,7 +456,7 @@ async function fetchMetaChecked(
   wantName?: string,
 ): Promise<CardMeta | null> {
   try {
-    const res = await fetch(url, { signal, headers: { Accept: "application/json" } });
+    const res = await scryfallFetch(url, { signal, headers: { Accept: "application/json" } });
     if (!res.ok) return null;
     const json = (await res.json()) as { name?: unknown };
     const meta = metaFromCard(json);
@@ -542,7 +543,7 @@ export async function resolveMetaBulk(refs: TypeRef[], signal: AbortSignal): Pro
     }
     const chunk = clean.slice(i, i + COLLECTION_CHUNK);
     try {
-      const res = await fetch(`${API}/cards/collection`, {
+      const res = await scryfallFetch(`${API}/cards/collection`, {
         method: "POST",
         signal,
         headers: { Accept: "application/json", "Content-Type": "application/json" },
@@ -660,7 +661,7 @@ export async function listScryfallSets(signal: AbortSignal): Promise<ScryfallSet
   } catch {
     /* cache illeggibile: rifetch */
   }
-  const res = await fetch(`${API}/sets`, { signal, headers: { Accept: "application/json" } });
+  const res = await scryfallFetch(`${API}/sets`, { signal, headers: { Accept: "application/json" } });
   if (!res.ok) throw new Error(`Scryfall set: HTTP ${res.status}`);
   const parsed = setsResponseSchema.safeParse(await res.json());
   if (!parsed.success) throw new Error("Scryfall set: formato non riconosciuto");
