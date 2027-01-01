@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { categoryOf } from "@/lib/cardtype";
 import { findMeta, useCardMeta } from "@/hooks/useCardTypes";
+import { useCheapestPrices } from "@/hooks/useCheapestPrices";
+import { cheapestUsdFor } from "@/services/cheapestPrices";
 import { computeBracket, BRACKET_LABEL, type BracketReport } from "@/lib/bracket";
 import { computeEdhPowerLevel, type PowerCardInput } from "@/lib/edhpowerlevel";
 import type { CardEntry } from "@/types";
@@ -99,31 +101,41 @@ export function DeckStats({ deck, showBracket = true }: { deck: CardEntry[]; sho
     [deck, meta],
   );
 
+  const mainCards = useMemo(
+    () => deck.filter((c) => c.zone === "main" || c.zone === "commander"),
+    [deck],
+  );
+  const { pending: pricesPending, version: pricesVersion } = useCheapestPrices(
+    useMemo(() => mainCards.map((c) => c.name), [mainCards]),
+  );
   /** Stima EDHPowerLevel sulla mainboard (main + comandante). */
   const edh = useMemo(() => {
-    const main = deck.filter((c) => c.zone === "main" || c.zone === "commander");
     const inputs: PowerCardInput[] = [];
     let coveredCopies = 0;
     let totalCopies = 0;
-    for (const c of main) {
+    for (const c of mainCards) {
       const qty = Math.max(1, Math.floor(c.qty));
       totalCopies += qty;
       const m = findMeta(meta, c);
       if (!m) continue;
       coveredCopies += qty;
+      // Prezzo minimo tra tutte le stampe (come EDHPowerLevel), fallback sulla stampa scelta.
+      const cheap = cheapestUsdFor(c.name);
       inputs.push({
         name: c.name,
         qty,
         typeLine: m.typeLine,
         layout: m.layout,
         cmc: m.cmc,
-        priceUsd: m.priceUsd,
+        priceUsd: cheap !== undefined ? String(cheap) : m.priceUsd,
         edhrecRank: m.edhrecRank,
         reserved: m.reserved,
+        commander: c.zone === "commander" || c.commander === true,
       });
     }
     return { report: computeEdhPowerLevel(inputs), coveredCopies, totalCopies };
-  }, [deck, meta]);
+    // pricesVersion: ricalcola quando arrivano i prezzi minimi
+  }, [mainCards, meta, pricesVersion]);
 
   const maxCurve = Math.max(1, ...stats.curve);
   const avg = stats.nonLands > 0 ? stats.cmcSum / stats.nonLands : 0;
@@ -246,7 +258,9 @@ export function DeckStats({ deck, showBracket = true }: { deck: CardEntry[]; sho
               <p className="mt-1.5 text-[10px] leading-4 text-neutral-500">
                 {edh.coveredCopies < edh.totalCopies
                   ? `Stima su ${edh.coveredCopies}/${edh.totalCopies} copie main · dati in caricamento`
-                  : `Prezzo + popolarità EDHREC + efficienza · ${edh.report.lands} terre / ${edh.report.nonLands} altre`}
+                  : pricesPending > 0
+                    ? "Prezzo minimo tra le stampe in aggiornamento…"
+                    : `Prezzo minimo + popolarità EDHREC + efficienza · ${edh.report.lands} terre / ${edh.report.nonLands} altre`}
               </p>
             </>
           ) : (

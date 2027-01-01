@@ -107,6 +107,25 @@ describe("EDHPowerLevel: metriche mazzo", () => {
     expect(r!.powerLevel).toBeLessThan(7.5);
   });
 
+  it("applica gli override EDHPowerLevel: prezzo (Sol Ring ×8), commander impact e CMC gratis", () => {
+    // Sol Ring: prezzo base ×8 prima della curva (equivale a una carta da 8× prezzo)
+    const sol = edhCardImpact({ name: "Sol Ring", qty: 1, typeLine: "Artifact", cmc: 1, priceUsd: "2", edhrecRank: 1 });
+    const plain = edhCardImpact({ name: "Plain Rock", qty: 1, typeLine: "Artifact", cmc: 1, priceUsd: "16", edhrecRank: 1 });
+    expect(sol).toBeCloseTo(plain, 5);
+
+    // Kinnan comandante: impact ×4
+    const kinCard = { name: "Kinnan, Bonder Prodigy", qty: 1, typeLine: "Legendary Creature", cmc: 2, priceUsd: "1", edhrecRank: 100 };
+    expect(edhCardImpact({ ...kinCard, commander: true })).toBeCloseTo(edhCardImpact(kinCard) * 4, 5);
+
+    // CMC override: Fierce Guardianship conta sempre come CMC 0 (gratis se controlli un comandante)
+    const deck = computeEdhPowerLevel([
+      { name: "Fierce Guardianship", qty: 1, typeLine: "Instant", cmc: 3, priceUsd: "10", edhrecRank: 10 },
+      { name: "Counterspell", qty: 1, typeLine: "Instant", cmc: 2, priceUsd: "1", edhrecRank: 100 },
+      { name: "Island", qty: 98, typeLine: "Basic Land — Island", cmc: 0 },
+    ]);
+    expect(deck!.averageCmc).toBeCloseTo(1, 2); // (0 + 2) / 2
+  });
+
   it("mazzo senza carte non-terra o vuoto → null", () => {
     expect(computeEdhPowerLevel([])).toBeNull();
     expect(

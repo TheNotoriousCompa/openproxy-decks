@@ -327,6 +327,12 @@ export interface TypeRef {
   setCode?: string;
 }
 
+/** Nome della prima faccia per le carte DFC ("A // B" → "A"). */
+export function frontFaceName(name: string): string {
+  const i = name.indexOf(" // ");
+  return (i >= 0 ? name.slice(0, i) : name).trim();
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Chiave cache: UUID quando noto, altrimenti nome+set. */
@@ -487,6 +493,19 @@ export async function resolveCardMeta(ref: TypeRef, signal: AbortSignal): Promis
   }
   const exact = await fetchMeta(`${API}/cards/named?exact=${encodeURIComponent(name)}`, signal);
   if (exact) return { meta: exact, exact: true };
+  // DFC: Scryfall accetta l'exact solo con il nome della prima faccia
+  const front = frontFaceName(name);
+  if (front.toLowerCase() !== name.toLowerCase()) {
+    if (ref.setCode) {
+      const tf = await fetchMeta(
+        `${API}/cards/named?exact=${encodeURIComponent(front)}&set=${encodeURIComponent(ref.setCode.toLowerCase())}`,
+        signal,
+      );
+      if (tf) return { meta: tf, exact: true };
+    }
+    const tf = await fetchMeta(`${API}/cards/named?exact=${encodeURIComponent(front)}`, signal);
+    if (tf) return { meta: tf, exact: true };
+  }
   const fuzzy = await fetchMetaChecked(
     `${API}/cards/named?fuzzy=${encodeURIComponent(name)}`,
     signal,
@@ -529,7 +548,7 @@ export async function resolveMetaBulk(refs: TypeRef[], signal: AbortSignal): Pro
         headers: { Accept: "application/json", "Content-Type": "application/json" },
         body: JSON.stringify({
           identifiers: chunk.map((r) => {
-            const o: Record<string, string> = { name: r.name.trim() };
+            const o: Record<string, string> = { name: frontFaceName(r.name.trim()) };
             if (r.setCode?.trim()) o["set"] = r.setCode.trim().toLowerCase();
             return o;
           }),
@@ -548,16 +567,26 @@ export async function resolveMetaBulk(refs: TypeRef[], signal: AbortSignal): Pro
         if (typeof c.id === "string" && c.id) byKey.set(`id:${c.id.toLowerCase()}`, meta);
         if (typeof c.name === "string" && c.name) {
           const n = c.name.toLowerCase();
-          if (typeof c.set === "string" && c.set) byKey.set(`n:${n}|${c.set.toLowerCase()}`, meta);
+          const nf = frontFaceName(c.name).toLowerCase();
+          if (typeof c.set === "string" && c.set) {
+            const st = c.set.toLowerCase();
+            byKey.set(`n:${n}|${st}`, meta);
+            if (!byKey.has(`n:${nf}|${st}`)) byKey.set(`n:${nf}|${st}`, meta);
+          }
           if (!byKey.has(`n:${n}|`)) byKey.set(`n:${n}|`, meta);
+          if (!byKey.has(`n:${nf}|`)) byKey.set(`n:${nf}|`, meta);
         }
       }
       for (const r of chunk) {
         const lower = r.name.trim().toLowerCase();
+        const front = frontFaceName(r.name).toLowerCase();
+        const set = (r.setCode ?? "").toLowerCase();
         const m =
           byKey.get(typeCacheKey(r)) ??
-          byKey.get(`n:${lower}|${(r.setCode ?? "").toLowerCase()}`) ??
-          byKey.get(`n:${lower}|`);
+          byKey.get(`n:${lower}|${set}`) ??
+          byKey.get(`n:${lower}|`) ??
+          byKey.get(`n:${front}|${set}`) ??
+          byKey.get(`n:${front}|`);
         if (m) found.push({ ref: r, meta: m });
         else missing.push(r);
       }

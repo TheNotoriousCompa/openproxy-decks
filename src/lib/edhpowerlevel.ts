@@ -25,6 +25,105 @@ export interface PowerCardInput {
   priceUsd?: string;
   edhrecRank?: number;
   reserved?: boolean;
+  /** true per il comandante: alcune carte hanno un moltiplicatore dedicato */
+  commander?: boolean;
+}
+
+/**
+ * Override ufficiali EDHPowerLevel (estratte dal sito): fattori prezzo,
+ * CMC effettivo (es. carte gratis), impact e impact del comandante.
+ */
+interface CardOverride {
+  price?: number;
+  cmc?: number;
+  impact?: number;
+  commanderImpact?: number;
+}
+
+const OVERRIDE_LIST: (CardOverride & { name: string })[] = [
+  { name: "Vivi Ornitier", commanderImpact: 3 },
+  { name: "Korvold, Fae-Cursed King", commanderImpact: 3 },
+  { name: "Chulane, Teller of Tales", commanderImpact: 3 },
+  { name: "Yuriko, the Tiger's Shadow", commanderImpact: 3 },
+  { name: "Shirei, Shizo's Caretaker", commanderImpact: 2.5 },
+  { name: "Animar, Soul of Elements", commanderImpact: 3 },
+  { name: "Orvar, the All-Form", commanderImpact: 3 },
+  { name: "Magda, Brazen Outlaw", commanderImpact: 3.5 },
+  { name: "Tergrid, God of Fright // Tergrid's Lantern", commanderImpact: 2.5 },
+  { name: "Winota, Joiner of Forces", commanderImpact: 3 },
+  { name: "Kenessos, Priest of Thassa", commanderImpact: 3 },
+  { name: "Kaalia of the Vast", commanderImpact: 3 },
+  { name: "Sisay, Weatherlight Captain", commanderImpact: 4 },
+  { name: "Urza, Lord High Artificer", commanderImpact: 3 },
+  { name: "Kinnan, Bonder Prodigy", commanderImpact: 4 },
+  { name: "Yedora, Grave Gardener", commanderImpact: 2 },
+  { name: "Kraum, Ludevic's Opus", commanderImpact: 2 },
+  { name: "Thrasios, Triton Hero", commanderImpact: 3.5 },
+  { name: "Tymna the Weaver", commanderImpact: 2 },
+  { name: "Vial Smasher the Fierce", commanderImpact: 2 },
+  { name: "Cataclysm", impact: 1.7 },
+  { name: "Jokulhaups", impact: 1.7 },
+  { name: "Boom // Bust", impact: 1.7 },
+  { name: "Armageddon", impact: 1.4 },
+  { name: "Mystic Remora", price: 2 },
+  { name: "Rest in Peace", price: 2.5 },
+  { name: "The One Ring", price: 0.8 },
+  { name: "Sylvan Library", price: 0.6 },
+  { name: "Ragavan, Nimble Pilferer", price: 0.4 },
+  { name: "Sol Ring", price: 8 },
+  { name: "Fierce Guardianship", cmc: 0 },
+  { name: "Deflecting Swat", cmc: 0 },
+  { name: "Deadly Rollick", cmc: 0 },
+  { name: "Flawless Maneuver", cmc: 0 },
+  { name: "Obscuring Haze", cmc: 0 },
+  { name: "Flare of Denial", cmc: 0 },
+  { name: "Flare of Fortitude", cmc: 0 },
+  { name: "Flare of Duplication", cmc: 0 },
+  { name: "Flare of Malice", cmc: 0 },
+  { name: "Flare of Cultivation", cmc: 0 },
+  { name: "Endurance", cmc: 0 },
+  { name: "Solitude", cmc: 0 },
+  { name: "Grief", cmc: 0 },
+  { name: "Subtlety", cmc: 0 },
+  { name: "Fury", cmc: 0 },
+  { name: "Force of Vigor", cmc: 0 },
+  { name: "Force of Negation", cmc: 0 },
+  { name: "Force of Despair", cmc: 0 },
+  { name: "Force of Virtue", cmc: 0 },
+  { name: "Force of Rage", cmc: 0 },
+  { name: "Force of Will", cmc: 0 },
+  { name: "Misdirection", cmc: 0 },
+  { name: "Submerge", cmc: 0 },
+  { name: "Snuff Out", cmc: 0 },
+  { name: "Daze", cmc: 0 },
+  { name: "Foil", cmc: 0 },
+  { name: "Gush", cmc: 0 },
+  { name: "Shriekmaw", cmc: 2 },
+  { name: "Blasphemous Act", cmc: 3 },
+  { name: "The Great Henge", cmc: 5 },
+  { name: "Vandalblast", cmc: 3 },
+  { name: "Cyclonic Rift", cmc: 5 },
+  { name: "Everflowing Chalice", cmc: 2 },
+  { name: "Dig Through Time", cmc: 4 },
+  { name: "Temporal Trespass", cmc: 7 },
+  { name: "Treasure Cruise", cmc: 3 },
+  { name: "Emrakul, the Promised End", cmc: 7 },
+];
+
+const OVERRIDES: Map<string, CardOverride> = (() => {
+  const map = new Map<string, CardOverride>();
+  for (const { name, ...ov } of OVERRIDE_LIST) {
+    const key = name.trim().toLowerCase();
+    map.set(key, ov);
+    const front = key.split(" // ")[0]?.trim();
+    if (front && front !== key && !map.has(front)) map.set(front, ov);
+  }
+  return map;
+})();
+
+function overrideOf(name: string): CardOverride | undefined {
+  const key = name.trim().toLowerCase();
+  return OVERRIDES.get(key) ?? OVERRIDES.get(key.split(" // ")[0]?.trim() ?? "");
 }
 
 export interface EdhPowerReport {
@@ -72,6 +171,11 @@ const BASIC_LANDS: ReadonlySet<string> = new Set([
   "snow-covered wastes",
 ]);
 
+/** True per le terre base (impact fisso 2 a copia, nessun prezzo necessario). */
+export function isBasicLandName(name: string): boolean {
+  return BASIC_LANDS.has(name.trim().toLowerCase());
+}
+
 /**
  * Interpolazione piecewise lineare sulle curve EDHPowerLevel.
  * `mult` scala gli stop (es. favorPrice 0.25 → curva prezzo ×1.25, popolarità ×0.75).
@@ -107,7 +211,9 @@ function parsePrice(priceUsd?: string): number {
 /** Impact di una singola voce (quantità incluse), stessa scala 0–20 per carta. */
 export function edhCardImpact(card: PowerCardInput): number {
   const qty = Math.max(1, Math.floor(card.qty));
+  const ov = overrideOf(card.name);
   let price = parsePrice(card.priceUsd);
+  if (ov?.price !== undefined) price *= ov.price;
   if (card.reserved) price *= FACTORS.reserved;
   const priceRating = curve(price, FACTORS.priceCurve, 1 + FACTORS.favorPrice);
   const rank = card.edhrecRank;
@@ -116,9 +222,17 @@ export function edhCardImpact(card: PowerCardInput): number {
       ? curve(FACTORS.popCurve[10] - rank, FACTORS.popCurve, 1 - FACTORS.favorPrice)
       : 0;
   let impact = (priceRating + popularity) * qty;
+  if (ov?.impact !== undefined) impact *= ov.impact;
+  if (card.commander && ov?.commanderImpact !== undefined) impact *= ov.commanderImpact;
   if (isPowerLand(card)) impact *= FACTORS.land;
-  if (BASIC_LANDS.has(card.name.trim().toLowerCase())) impact = 2 * qty;
+  if (isBasicLandName(card.name)) impact = 2 * qty;
   return impact;
+}
+
+/** CMC effettiva (override EDHPowerLevel inclusi, es. carte gratis a CMC 0). */
+function effectiveCmc(card: PowerCardInput): number {
+  const ov = overrideOf(card.name);
+  return Math.max(0, Math.round(ov?.cmc ?? card.cmc ?? 0));
 }
 
 /** Calcola le metriche EDHPowerLevel (stima) su un insieme di carte. */
@@ -141,7 +255,7 @@ export function computeEdhPowerLevel(cards: PowerCardInput[]): EdhPowerReport | 
     } else {
       nonLands += qty;
       nonLandImpact += impact;
-      const cmc = Math.max(0, Math.round(card.cmc ?? 0));
+      const cmc = effectiveCmc(card);
       cmcSum += cmc * qty;
       cmcImpact[cmc] = (cmcImpact[cmc] ?? 0) + impact;
     }

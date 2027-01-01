@@ -1,4 +1,5 @@
 import { findCardByName, scryfallProvider } from "@/services/providers";
+import { frontFaceName } from "@/services/cardfinder";
 import { langAttempts } from "@/lib/cardLang";
 import type { CardEntry, CardLang } from "@/types";
 
@@ -28,6 +29,7 @@ export async function fetchArtworkForName(
   preferred: CardLang = "any",
 ): Promise<ArtworkPatch | null> {
   const clean = name.trim();
+  const exactQuery = frontFaceName(clean) || clean;
   if (!clean) return null;
   const ctrl = new AbortController();
   const onAbort = (): void => ctrl.abort();
@@ -36,7 +38,7 @@ export async function fetchArtworkForName(
   try {
     for (const lang of langAttempts(preferred)) {
       const langQ = lang ? ` lang:${lang}` : "";
-      const url = `${SEARCH_API}?q=${encodeURIComponent(`!"${clean}"${langQ}`)}&unique=cards`;
+      const url = `${SEARCH_API}?q=${encodeURIComponent(`!"${exactQuery}"${langQ}`)}&unique=cards`;
       const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" } });
       if (res.status === 404) continue; // lingua non disponibile: si ripiega
       if (!res.ok) throw new Error(`Scryfall ${res.status}`);
