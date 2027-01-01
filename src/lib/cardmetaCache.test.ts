@@ -42,7 +42,7 @@ describe("cardmetaCache", () => {
   it("persist su localStorage e rilettura", () => {
     putMeta({ name: "Wraith", provider: "scryfall", setCode: "TLTC" }, { typeLine: "Token Creature — Wraith" }, true);
     persistMetaCache();
-    const raw = JSON.parse(localStorage.getItem("proxxied.cardmeta.v4") ?? "{}") as Record<string, unknown>;
+    const raw = JSON.parse(localStorage.getItem("proxxied.cardmeta.v5") ?? "{}") as Record<string, unknown>;
     expect(raw["n:wraith|tltc"]).toMatchObject({ typeLine: "Token Creature — Wraith" });
   });
 

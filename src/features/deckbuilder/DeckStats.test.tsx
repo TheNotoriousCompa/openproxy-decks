@@ -74,7 +74,11 @@ describe("DeckStats", () => {
     expect(await screen.findByText("$1.20", {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByText(/\(2\/2 voci\)/)).toBeInTheDocument();
     // riepilogo testata: 2 terre · CMC medio 1.0
-    expect(screen.getByText(/2 terre/)).toBeInTheDocument();
-    expect(screen.getByText(/CMC medio 1\.0/)).toBeInTheDocument();
+    const summary = screen.getByTestId("deck-stats-summary");
+    expect(summary).toHaveTextContent("2 terre");
+    expect(summary).toHaveTextContent("CMC medio 1.0");
+    // stima EDHPowerLevel presente (prezzo + popolarità EDHREC + efficienza)
+    expect(screen.getByTestId("deck-edhpl")).toBeInTheDocument();
+    expect(await screen.findByTestId("edhpl-power", {}, { timeout: 5000 })).toBeInTheDocument();
   });
 });

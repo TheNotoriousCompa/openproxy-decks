@@ -91,6 +91,9 @@ function scryfallCard(c: CardDef) {
     type_line: c.type,
     mana_cost: c.cost ?? "",
     cmc: c.cmc,
+    game_changer: false,
+    edhrec_rank: 100 + c.cmc * 100,
+    reserved: false,
     colors: c.colors,
     color_identity: c.identity,
     rarity: "rare",
@@ -135,6 +138,9 @@ test("layout: preview a sinistra, stats in fondo, vista Lista a 4 colonne", asyn
   await expect(page.getByTestId("db-bottom-stats").getByTestId("deck-stats")).toBeVisible();
   await expect(page.getByTestId("db-preview-rail").getByTestId("deck-stats")).toHaveCount(0);
   await expect(page.getByTestId("db-recap")).toBeVisible();
+  await expect(page.getByTestId("deck-edhpl")).toBeVisible();
+  await expect(page.getByTestId("edhpl-power")).toBeVisible();
+  await expect(page.getByTestId("deck-bracket")).toContainText("Battlecruiser");
   await page.screenshot({ path: "C:/Users/win7/AppData/Local/Temp/opencode/shots/layout-grid.png" });
 
   await page.getByTestId("db-view-list").click();

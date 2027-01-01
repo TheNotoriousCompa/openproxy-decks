@@ -371,7 +371,7 @@ describe("DeckBuilder", () => {
     expect(screen.getAllByTestId("game-changer-badge").length).toBeGreaterThan(0);
     // l'isola statistiche mostra il bracket: 1 GC → Bracket 3
     const panel = screen.getByTestId("deck-bracket");
-    expect(panel).toHaveTextContent("Bracket 3 · Upgraded");
+    expect(panel).toHaveTextContent("Bracket 3 · Clash");
     expect(panel).toHaveTextContent("1 Game Changer");
     expect(panel).toHaveTextContent("1 Game Changer: entro i 3 consentiti dal Bracket 3.");
     expect(panel).toHaveTextContent("Lightning Bolt");

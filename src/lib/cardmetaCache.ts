@@ -8,10 +8,12 @@ import { typeCacheKey, type CardMeta, type TypeRef } from "@/services/cardfinder
  * v3: aggiunge `layout` (segnale esatto dei token Scryfall: token,
  * double_faced_token, emblem). La v2 non lo aveva → si riparte puliti.
  *
- * v4: aggiunge i segnali Commander Brackets (`gameChanger`, `extraTurn`,
- * `massLandDenial`). La v3 non li aveva → si riparte puliti una volta.
+ * v5: aggiunge `edhrecRank` e `reserved` (servono a EDHPowerLevel) e
+ * rinfresca i flag `game_changer` dopo l'aggiornamento WotC del 14/12/2026
+ * (nuovi Game Changer tra cui Mana Drain, Mox Opal, Entomb; rimossi
+ * Biorhythm, Coalition Victory, Consecrated Sphinx, Panoptic Mirror).
  */
-const LS_KEY = "proxxied.cardmeta.v4";
+const LS_KEY = "proxxied.cardmeta.v5";
 
 let store: Map<string, CardMeta> | null = null;
 

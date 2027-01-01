@@ -80,7 +80,7 @@ describe("PrintPicker", () => {
     expect(screen.getByTestId("source-tab-mpc")).toHaveAttribute("aria-pressed", "true");
     const tiles = await screen.findAllByTestId("print-tile");
     expect(tiles).toHaveLength(1);
-    expect(screen.getByText("800 DPI")).toBeInTheDocument();
+    expect(within(tiles[0] as HTMLElement).getByText("800 DPI")).toBeInTheDocument();
   });
 
   /** Helper: apre il picker e passa alla tab Scryfall (il default ora è MPC). */
@@ -128,8 +128,27 @@ describe("PrintPicker", () => {
     render(<PrintPicker cardName="Command Tower" onSelect={() => undefined} onClose={() => undefined} />, { wrapper });
     const tiles = await screen.findAllByTestId("print-tile");
     expect(tiles).toHaveLength(1);
-    expect(screen.getByText("800 DPI")).toBeInTheDocument();
+    expect(within(tiles[0] as HTMLElement).getByText("800 DPI")).toBeInTheDocument();
     expect(screen.getByText("Test Drive")).toBeInTheDocument();
+  });
+
+  it("filtro DPI restringe le stampe MPC e si azzera cambiando sorgente", async () => {
+    const { searchMpcPrints } = await import("@/services/mpc");
+    const hi: PrintOption = { ...(mpcPrints[0] as PrintOption), id: "drive-2", dpi: 1200, sourceLabel: "Altra Drive" };
+    vi.mocked(searchMpcPrints).mockImplementation(async () => [mpcPrints[0]!, hi]);
+    render(<PrintPicker cardName="Command Tower" onSelect={() => undefined} onClose={() => undefined} />, { wrapper });
+    expect(await screen.findAllByTestId("print-tile")).toHaveLength(2);
+    const sel = screen.getByTestId("prints-dpi-filter");
+    expect(within(sel).getByRole("option", { name: "800 DPI" })).toBeInTheDocument();
+    expect(within(sel).getByRole("option", { name: "1200 DPI" })).toBeInTheDocument();
+    fireEvent.change(sel, { target: { value: "1200" } });
+    expect(screen.getAllByTestId("print-tile")).toHaveLength(1);
+    expect(screen.getByTestId("prints-count")).toHaveTextContent("1");
+    expect(within(screen.getByTestId("print-tile")).getByText("1200 DPI")).toBeInTheDocument();
+    // tornando a Scryfall il filtro 1200 non esiste (HD) e si azzera
+    fireEvent.click(screen.getByTestId("source-tab-scryfall"));
+    await waitFor(() => expect(screen.getByTestId("prints-dpi-filter")).toHaveValue("any"));
+    await waitFor(() => expect(screen.getAllByTestId("print-tile")).toHaveLength(2));
   });
 
   it("click su stampa chiama onSelect", async () => {

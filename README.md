@@ -22,7 +22,9 @@ Requisiti: Windows 10/11 con WebView2 (già incluso in Windows 11).
   escludibili dalla stampa.
 - **DeckBuilder**: stesse liste dello Studio, raggruppamento per zona o tipo,
   statistiche (curva di mana, colori, prezzi), **bracket Commander calcolato**
-  con Game Changer ufficiali, **mano di test**, link EDHREC, **export lista**
+  con regole WotC 14/12/2026 (Game Changer, categorie Permanent Fast Mana,
+  mass land denial), **stima EDH Power Level** (prezzo + rank EDHREC + curva),
+  **mano di test**, link EDHREC, **export lista**
   per Moxfield/Archidekt/EDH Power Level, Magic Arena e testo semplice
   (solo main deck + comandante). Alla creazione si sceglie **Mazzo** (con
   formato Commander/Standard/Modern/Pioneer/…) o **Lista** (pacchi di upgrade,

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { categoryOf } from "@/lib/cardtype";
 import { findMeta, useCardMeta } from "@/hooks/useCardTypes";
 import { computeBracket, BRACKET_LABEL, type BracketReport } from "@/lib/bracket";
+import { computeEdhPowerLevel, type PowerCardInput } from "@/lib/edhpowerlevel";
 import type { CardEntry } from "@/types";
 
 const COLORS = ["W", "U", "B", "R", "G"] as const;
@@ -13,10 +14,15 @@ const COLOR_DOT: Record<string, string> = {
   G: "bg-[#3a7a4a]",
 };
 
-/** Riga di sintesi: una frase, niente ripetizioni del titolo. */
+/** Riga di sintesi: una frase, niente ripetizioni del titolo (regole 14/12/2026). */
 function bracketSummary(b: BracketReport): string {
-  if (b.massLandDenial.length > 0) return "Mass land denial incluso: consentito solo dal Bracket 4.";
-  if (b.gcCount >= 4) return `${b.gcCount} Game Changer: oltre il limite di 3 del Bracket 3.`;
+  if (b.massLandDenial.length > 0) return "Mass land denial incluso: vietato fino al Bracket 4 → Bracket 5.";
+  if (b.gcCount > 6) return `${b.gcCount} Game Changer: oltre i 6 del Bracket 4 → Bracket 5.`;
+  if (b.fastManaCount > 3) return `${b.fastManaCount} Game Changer fast mana: oltre i 3 del Bracket 4 → Bracket 5.`;
+  if (b.fastManaCount > 0) return `${b.fastManaCount} Game Changer fast mana: vietati nel Bracket 3 → Bracket 4.`;
+  if (b.gcCount >= 4) return `${b.gcCount} Game Changer: oltre il limite di 3 del Bracket 3 → Bracket 4 (max 6).`;
+  const extra = b.extraTurns.reduce((n, x) => n + x.qty, 0);
+  if (extra > 1) return `Turni extra (${extra}): vietato più di un turno extra nei Bracket 1–3 → Bracket 4.`;
   if (b.gcCount > 0) return `${b.gcCount} Game Changer: entro i 3 consentiti dal Bracket 3.`;
   return "Nessuna Game Changer: il Bracket 2 non ne consente.";
 }
@@ -93,6 +99,32 @@ export function DeckStats({ deck, showBracket = true }: { deck: CardEntry[]; sho
     [deck, meta],
   );
 
+  /** Stima EDHPowerLevel sulla mainboard (main + comandante). */
+  const edh = useMemo(() => {
+    const main = deck.filter((c) => c.zone === "main" || c.zone === "commander");
+    const inputs: PowerCardInput[] = [];
+    let coveredCopies = 0;
+    let totalCopies = 0;
+    for (const c of main) {
+      const qty = Math.max(1, Math.floor(c.qty));
+      totalCopies += qty;
+      const m = findMeta(meta, c);
+      if (!m) continue;
+      coveredCopies += qty;
+      inputs.push({
+        name: c.name,
+        qty,
+        typeLine: m.typeLine,
+        layout: m.layout,
+        cmc: m.cmc,
+        priceUsd: m.priceUsd,
+        edhrecRank: m.edhrecRank,
+        reserved: m.reserved,
+      });
+    }
+    return { report: computeEdhPowerLevel(inputs), coveredCopies, totalCopies };
+  }, [deck, meta]);
+
   const maxCurve = Math.max(1, ...stats.curve);
   const avg = stats.nonLands > 0 ? stats.cmcSum / stats.nonLands : 0;
 
@@ -101,8 +133,8 @@ export function DeckStats({ deck, showBracket = true }: { deck: CardEntry[]; sho
       <div
         className={`grid gap-x-6 gap-y-4 ${
           showBracket
-            ? "xl:grid-cols-[minmax(220px,1.05fr)_minmax(200px,0.9fr)_minmax(300px,1.25fr)]"
-            : "xl:grid-cols-[minmax(220px,1fr)_minmax(200px,1fr)]"
+            ? "xl:grid-cols-[minmax(200px,0.95fr)_minmax(185px,0.8fr)_minmax(215px,0.95fr)_minmax(270px,1.2fr)]"
+            : "xl:grid-cols-[minmax(200px,1fr)_minmax(185px,0.85fr)_minmax(215px,1fr)]"
         }`}
       >
         {/* Curva di mana */}
@@ -177,6 +209,57 @@ export function DeckStats({ deck, showBracket = true }: { deck: CardEntry[]; sho
           </div>
         </div>
 
+        {/* Stima EDHPowerLevel (prezzo + popolarità EDHREC + efficienza) */}
+        <div className="min-w-0" data-testid="deck-edhpl">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-400">
+              EDH Power Level
+            </h3>
+            <span className="text-[10px] text-neutral-500">stima</span>
+          </div>
+          {edh.report ? (
+            <>
+              <div className="mt-1 flex items-baseline gap-2">
+                <span
+                  className="text-xl font-bold leading-none text-neutral-100"
+                  data-testid="edhpl-power"
+                  title="EDHPowerLevel: prezzo, popolarità EDHREC e curva di mana"
+                >
+                  {edh.report.powerLevel >= 10 ? "10+" : edh.report.powerLevel.toFixed(2)}
+                </span>
+                <span className="text-[11px] text-neutral-400">/ 10</span>
+                <span className="ml-auto text-[11px] text-neutral-400" data-testid="edhpl-score">
+                  Score <b className="font-semibold text-neutral-100">{Math.round(edh.report.score)}</b>/1000
+                </span>
+              </div>
+              <div className="mt-2 grid grid-cols-3 gap-x-2 gap-y-1 text-[11px]">
+                <span className="text-neutral-400" title="Mana necessario per oltre il 65% dell'Impact non-terra">
+                  Tipping <b className="font-semibold text-neutral-100">{edh.report.tippingPoint}</b>
+                </span>
+                <span className="text-neutral-400" title="Efficienza da CMC medio e Tipping Point">
+                  Effic. <b className="font-semibold text-neutral-100">{edh.report.efficiency.toFixed(2)}</b>
+                </span>
+                <span className="text-neutral-400" title="Somma Impact (prezzo + popolarità EDHREC)">
+                  Impact <b className="font-semibold text-neutral-100">{edh.report.impact.toFixed(0)}</b>
+                </span>
+              </div>
+              <p className="mt-1.5 text-[10px] leading-4 text-neutral-500">
+                {edh.coveredCopies < edh.totalCopies
+                  ? `Stima su ${edh.coveredCopies}/${edh.totalCopies} copie main · dati in caricamento`
+                  : `Prezzo + popolarità EDHREC + efficienza · ${edh.report.lands} terre / ${edh.report.nonLands} altre`}
+              </p>
+            </>
+          ) : (
+            <p className="mt-2 text-[11px] leading-4 text-neutral-500">
+              {edh.totalCopies === 0
+                ? "Aggiungi carte alla main per il calcolo."
+                : edh.coveredCopies < edh.totalCopies
+                  ? `Calcolo… ${edh.coveredCopies}/${edh.totalCopies} copie`
+                  : "Dati insufficienti per il calcolo."}
+            </p>
+          )}
+        </div>
+
         {/* Bracket Commander */}
         {showBracket && (
           <div
@@ -190,6 +273,7 @@ export function DeckStats({ deck, showBracket = true }: { deck: CardEntry[]; sho
               </p>
               <span className="shrink-0 text-[11px] text-neutral-400">
                 {bracket.gcCount} Game Changer
+                {bracket.fastManaCount > 0 ? ` · ${bracket.fastManaCount} fast mana` : ""}
               </span>
             </div>
             <div
@@ -223,6 +307,12 @@ export function DeckStats({ deck, showBracket = true }: { deck: CardEntry[]; sho
                 {bracket.gameChangers.map((g) => g.name).join(", ")}
               </p>
             )}
+            {bracket.fastMana.length > 0 && (
+              <p className="mt-1 text-[11px] leading-4 text-neutral-400">
+                <span className="text-neutral-500">Fast mana </span>
+                {bracket.fastMana.map((g) => g.name).join(", ")}
+              </p>
+            )}
             {bracket.massLandDenial.length > 0 && (
               <p className="mt-1 text-[11px] leading-4 text-neutral-400">
                 <span className="text-neutral-500">Mass land denial </span>
@@ -236,7 +326,7 @@ export function DeckStats({ deck, showBracket = true }: { deck: CardEntry[]; sho
               </p>
             )}
             <p className="mt-1.5 text-[10px] leading-4 text-neutral-500">
-              Mainboard (main + comandante) · B1/B5 dipendono dall'intento · combo a 2 carte non rilevabili.
+              Mainboard (main + comandante) · B1/B5 dipendono anche dall'intento · combo a 2 carte non rilevabili.
             </p>
           </div>
         )}

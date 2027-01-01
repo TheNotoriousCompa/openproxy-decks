@@ -627,9 +627,10 @@ function RecsTab({
   const shown = useMemo(() => {
     if (!recs.data) return undefined;
     if (!bracketSafe) return available;
-    // "dentro il bracket": niente Game Changer; mass land denial solo se il mazzo è sotto il B4
+    // "dentro il bracket": niente Game Changer (incluso fast mana); mass land
+    // denial solo se il mazzo è già Bracket 5 (unico bracket che lo consente).
     return available.filter(
-      (h) => !h.gameChanger && (bracket.bracket >= 4 || !isMassLandDenial(h.name, h.oracleText)),
+      (h) => !h.gameChanger && (bracket.bracket >= 5 || !isMassLandDenial(h.name, h.oracleText)),
     );
   }, [recs.data, available, bracketSafe, bracket.bracket]);
   const hidden = recs.data && shown ? available.length - shown.length : 0;
@@ -663,7 +664,7 @@ function RecsTab({
       <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg panel-2 thin-border px-2 py-1.5">
         <label
           className="flex cursor-pointer items-center gap-1.5 text-[11px] text-neutral-200"
-          title="Esclude le Game Changer e, sotto il Bracket 4, il mass land denial. Le combo a 2 carte non sono rilevabili dai metadati."
+          title="Esclude le Game Changer e il mass land denial (ammesso solo dal Bracket 5). Le combo a 2 carte non sono rilevabili dai metadati."
         >
           <input
             type="checkbox"

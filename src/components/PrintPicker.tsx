@@ -29,6 +29,16 @@ type SortKey = "released" | "name" | "dpi";
 type ViewKey = "grid" | "list";
 type LangKey = CardLang;
 
+/** Risoluzione mostrata nelle tile: DPI reale (MPC) oppure HD/SD (Scryfall). */
+function dpiKeyOf(p: Pick<PrintOption, "dpi" | "highres">): string {
+  return p.dpi ? String(p.dpi) : p.highres ? "HD" : "SD";
+}
+
+function dpiOptionLabel(key: string): string {
+  if (/^\d+$/.test(key)) return `${key} DPI`;
+  return key === "HD" ? "HD (senza DPI)" : "SD (bassa risoluzione)";
+}
+
 /** Modale scelta stampa: griglia versioni da Scryfall o MPC Autofill (server configurabile). */
 export function PrintPicker({ cardName, currentProviderId, totalCopies = 1, onSelect, onSelectFace, onClose }: PrintPickerProps): JSX.Element {
   // Preset: stampe community MPC full-art quando il server è configurato, altrimenti Scryfall.
@@ -36,6 +46,8 @@ export function PrintPicker({ cardName, currentProviderId, totalCopies = 1, onSe
   const [query, setQuery] = useState(cardName);
   const [submitted, setSubmitted] = useState(cardName);
   const [setFilter, setSetFilter] = useState<string>("any");
+  /** filtro risoluzione: "any", un DPI reale MPC (es. "800") oppure "HD"/"SD" */
+  const [dpiFilter, setDpiFilter] = useState<string>("any");
   const [sort, setSort] = useState<SortKey>("released");
   const [view, setView] = useState<ViewKey>("grid");
   const [zoom, setZoom] = useState(1);
@@ -57,7 +69,7 @@ export function PrintPicker({ cardName, currentProviderId, totalCopies = 1, onSe
   // Ogni cambio filtro/ricerca/sorgente riparte dalle prime tile.
   useEffect(() => {
     setShowCount(PRINTS_PAGE_SIZE);
-  }, [source, submitted, setFilter, sort, favOnly, lang, mpcTags, showExcluded, excluded]);
+  }, [source, submitted, setFilter, dpiFilter, sort, favOnly, lang, mpcTags, showExcluded, excluded]);
   const searchRef = useRef<HTMLInputElement>(null);
   const setTab = useUi((s) => s.setTab);
 
@@ -127,10 +139,25 @@ export function PrintPicker({ cardName, currentProviderId, totalCopies = 1, onSe
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [prints.data]);
 
+  /** Valori di risoluzione presenti nelle stampe caricate (DPI reali, poi HD/SD). */
+  const dpiOptions = useMemo(() => {
+    const keys = new Set<string>();
+    for (const p of prints.data ?? []) keys.add(dpiKeyOf(p));
+    const numeric = [...keys].filter((k) => /^\d+$/.test(k)).sort((a, b) => Number(b) - Number(a));
+    const rest = [...keys].filter((k) => !/^\d+$/.test(k) && k !== "HD" && k !== "SD").sort();
+    return [...numeric, ...rest, ...["HD", "SD"].filter((k) => keys.has(k))];
+  }, [prints.data]);
+
+  // Se cambio sorgente/ricerca e il DPI scelto non esiste più, torna a "Qualsiasi".
+  useEffect(() => {
+    if (dpiFilter !== "any" && prints.data && !dpiOptions.includes(dpiFilter)) setDpiFilter("any");
+  }, [dpiFilter, dpiOptions, prints.data]);
+
   const visible = useMemo(() => {
     const list = (prints.data ?? []).filter(
       (p) =>
         (setFilter === "any" || (p.setCode || "(MPC)") === setFilter) &&
+        (dpiFilter === "any" || dpiKeyOf(p) === dpiFilter) &&
         (!favOnly || favIds.has(p.id)),
     );
     switch (sort) {
@@ -141,7 +168,7 @@ export function PrintPicker({ cardName, currentProviderId, totalCopies = 1, onSe
       default:
         return [...list].sort((a, b) => (b.releasedAt ?? "").localeCompare(a.releasedAt ?? ""));
     }
-  }, [prints.data, setFilter, sort, favOnly, favIds]);
+  }, [prints.data, setFilter, dpiFilter, sort, favOnly, favIds]);
 
   const choose = (opt: PrintOption): void => {
     if (selecting) return;
@@ -214,6 +241,20 @@ export function PrintPicker({ cardName, currentProviderId, totalCopies = 1, onSe
               <option value="any">Any</option>
               {sets.map(([code, name]) => (
                 <option key={code} value={code}>{name} ({code})</option>
+              ))}
+            </select>
+          </label>
+          <label title="Filtra per risoluzione: DPI reali MPC oppure HD/SD Scryfall">DPI
+            <select
+              value={dpiFilter}
+              onChange={(e) => setDpiFilter(e.target.value)}
+              className="panel-2 thin-border ml-1 rounded px-1 py-0.5"
+              aria-label="Filtra per DPI"
+              data-testid="prints-dpi-filter"
+            >
+              <option value="any">Qualsiasi</option>
+              {dpiOptions.map((k) => (
+                <option key={k} value={k}>{dpiOptionLabel(k)}</option>
               ))}
             </select>
           </label>

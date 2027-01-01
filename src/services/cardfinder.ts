@@ -349,6 +349,10 @@ export interface CardMeta {
   rarity?: string;
   /** Game Changer ufficiale Commander (flag `game_changer` di Scryfall) */
   gameChanger?: boolean;
+  /** posizione nel ranking EDHREC (Scryfall `edhrec_rank`): usata da EDHPowerLevel */
+  edhrecRank?: number;
+  /** carta nella Reserved List (Scryfall `reserved`): abbassa il peso del prezzo */
+  reserved?: boolean;
   /** oracle text con «take … extra turn» */
   extraTurn?: boolean;
   /** mass land denial (nome noto o oracle text) */
@@ -375,6 +379,8 @@ export function metaFromCard(json: unknown): CardMeta | null {
     mana_cost?: unknown;
     oracle_text?: unknown;
     game_changer?: unknown;
+    edhrec_rank?: unknown;
+    reserved?: unknown;
     cmc?: unknown;
     colors?: unknown;
     color_identity?: unknown;
@@ -410,6 +416,8 @@ export function metaFromCard(json: unknown): CardMeta | null {
     priceUsd: usd,
     rarity: str(root.rarity),
     gameChanger: root.game_changer === true ? true : undefined,
+    edhrecRank: num(root.edhrec_rank),
+    reserved: root.reserved === true ? true : undefined,
     extraTurn: isExtraTurn(oracleText) || undefined,
     massLandDenial: isMassLandDenial(name, oracleText || undefined) || undefined,
   };

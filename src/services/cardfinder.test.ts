@@ -209,6 +209,13 @@ describe("metaFromCard", () => {
     expect(
       metaFromCard({ type_line: "Artifact", mana_cost: "{2}", cmc: 2, prices: { usd: "1.5" } }),
     ).toMatchObject({ typeLine: "Artifact", cmc: 2, priceUsd: "1.5" });
+    // dati per EDHPowerLevel e bracket: rank EDHREC + Reserved List
+    expect(
+      metaFromCard({ type_line: "Instant", edhrec_rank: 41, reserved: false }),
+    ).toMatchObject({ edhrecRank: 41, reserved: undefined });
+    expect(
+      metaFromCard({ type_line: "Artifact", edhrec_rank: null, reserved: true }),
+    ).toMatchObject({ edhrecRank: undefined, reserved: true });
     expect(
       metaFromCard({ card_faces: [{ type_line: "Instant", mana_cost: "{U}" }] }),
     ).toMatchObject({ typeLine: "Instant", manaCost: "{U}" });
