@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
-import { useArtworkSrc } from "@/hooks/useArtwork";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { reloadArtworkPrints, useArtworkSrc } from "@/hooks/useArtwork";
 
 const invokeMock = vi.fn();
 
@@ -42,6 +42,17 @@ describe("useArtworkSrc data-url", () => {
       "thumb_data_url",
       expect.objectContaining({ url: "C:\\x\\asset abc.png" }),
     );
+  });
+
+  it("ricarica print: svuota la cache e richiede di nuovo le anteprime montate", async () => {
+    invokeMock.mockResolvedValueOnce({ data_url: "data:image/jpeg;base64,AAA", width: 10, height: 10 });
+    const { result } = renderHook(() => useArtworkSrc("https://img/reload.jpg"));
+    await waitFor(() => expect(result.current.src).toBe("data:image/jpeg;base64,AAA"));
+    const calls = invokeMock.mock.calls.length;
+    invokeMock.mockResolvedValueOnce({ data_url: "data:image/jpeg;base64,BBB", width: 10, height: 10 });
+    act(() => reloadArtworkPrints());
+    await waitFor(() => expect(result.current.src).toBe("data:image/jpeg;base64,BBB"));
+    expect(invokeMock.mock.calls.length).toBe(calls + 1);
   });
 
   it("blob → errore sessione, data: → ok diretto", async () => {

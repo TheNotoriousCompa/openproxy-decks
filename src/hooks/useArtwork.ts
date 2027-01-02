@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { backend } from "@/services/backend";
 import { toDisplaySrc } from "@/services/images";
+import { useArtworkReload } from "@/stores/artworkReload";
 
 export type ArtStatus = "empty" | "loading" | "ok" | "error";
 
@@ -25,6 +26,24 @@ export interface BackendArtStatus {
 const thumbCache = new Map<string, string>();
 const thumbFlight = new Map<string, Promise<string>>();
 
+/** Al massimo N thumbnail backend in parallelo: evita di saturare decode/IPC. */
+const THUMB_CONCURRENCY = 4;
+let thumbActive = 0;
+const thumbQueue: (() => void)[] = [];
+
+async function withThumbSlot<T>(run: () => Promise<T>): Promise<T> {
+  if (thumbActive >= THUMB_CONCURRENCY) {
+    await new Promise<void>((resolve) => thumbQueue.push(resolve));
+  }
+  thumbActive += 1;
+  try {
+    return await run();
+  } finally {
+    thumbActive -= 1;
+    thumbQueue.shift()?.();
+  }
+}
+
 /**
  * Thumb via backend come data: URL (niente asset-protocol/scope: rendering garantito).
  * Cache in memoria + dedup voli concorrenti. Esportata per il fallback di ArtworkImage.
@@ -34,7 +53,7 @@ export function fetchBackendThumb(url: string, maxPx = 512): Promise<string> {
   if (hit) return Promise.resolve(hit);
   const flight = thumbFlight.get(url);
   if (flight) return flight;
-  const p = invoke<{ data_url: string }>("thumb_data_url", { url, maxPx })
+  const p = withThumbSlot(() => invoke<{ data_url: string }>("thumb_data_url", { url, maxPx }))
     .then((r) => {
       thumbCache.set(url, r.data_url);
       thumbFlight.delete(url);
@@ -46,6 +65,17 @@ export function fetchBackendThumb(url: string, maxPx = 512): Promise<string> {
     });
   thumbFlight.set(url, p);
   return p;
+}
+
+/**
+ * "Ricarica print": svuota la cache anteprime e forza tutte le ArtworkImage
+ * montate a richiedere di nuovo le immagini (utile se dopo il passaggio
+ * Studio → DeckBuilder solo alcune stampe risultano caricate).
+ */
+export function reloadArtworkPrints(): void {
+  thumbCache.clear();
+  thumbFlight.clear();
+  useArtworkReload.getState().reload();
 }
 
 function backendThumb(url: string, maxPx: number): Promise<string> {
@@ -81,6 +111,7 @@ export function useArtworkSrc(
 ): ArtState & { retry: () => void } {
   const maxPx = opts?.maxPx ?? 512;
   const wantBackend = opts?.backendThumb ?? true;
+  const epoch = useArtworkReload((s) => s.epoch);
   const [state, setState] = useState<ArtState>(() => initial(stored));
   const [nonce, setNonce] = useState(0);
   const alive = useRef(true);
@@ -145,7 +176,7 @@ export function useArtworkSrc(
     return () => {
       cancelled = true;
     };
-  }, [stored, maxPx, wantBackend, nonce]);
+  }, [stored, maxPx, wantBackend, nonce, epoch]);
 
   const retry = useCallback(() => {
     if (stored && isRemoteHttp(stored)) thumbCache.delete(stored);

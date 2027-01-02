@@ -358,6 +358,13 @@ describe("DeckBuilder", () => {
     expect(screen.queryByTestId("test-hand")).toBeNull();
   });
 
+  it("bottone Ricarica print presente con conferma", () => {
+    seed();
+    render(<DeckBuilderView />, { wrapper });
+    fireEvent.click(screen.getByTestId("db-reload-prints"));
+    expect(screen.getByTestId("db-reload-prints-status")).toHaveTextContent("Print ricaricate");
+  });
+
   it("badge Game Changer sulle carte e bracket calcolato", () => {
     seed();
     putMeta(

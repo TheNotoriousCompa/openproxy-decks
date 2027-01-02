@@ -13,7 +13,7 @@ import { DeckStats } from "@/features/deckbuilder/DeckStats";
 import { DeckRecapBar } from "@/features/deckbuilder/DeckRecapBar";
 import { CardTypeIcon } from "@/features/deckbuilder/CardTypeIcon";
 import { useChoosePrint } from "@/hooks/useChoosePrint";
-import { useArtworkSrc } from "@/hooks/useArtwork";
+import { reloadArtworkPrints, useArtworkSrc } from "@/hooks/useArtwork";
 import { useCardTypes, typeCacheKey } from "@/hooks/useCardTypes";
 import { useCommanderEnabled, useDeckProfile } from "@/hooks/useDeckProfile";
 import { DECK_SORT_OPTIONS, sortDeckEntries } from "@/lib/decksort";
@@ -143,6 +143,12 @@ export function DeckBuilderView(): JSX.Element {
 
   /** Cancella con Del la carta attualmente sotto il mouse (undo con Ctrl+Z). */
   const [removeMsg, setRemoveMsg] = useState("");
+  const [reloadMsg, setReloadMsg] = useState("");
+  useEffect(() => {
+    if (!reloadMsg) return;
+    const t = window.setTimeout(() => setReloadMsg(""), 2200);
+    return () => window.clearTimeout(t);
+  }, [reloadMsg]);
   /** ultima posizione del puntatore: dopo una rimozione la lista scala sotto il mouse */
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
@@ -315,6 +321,18 @@ export function DeckBuilderView(): JSX.Element {
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              reloadArtworkPrints();
+              setReloadMsg("Print ricaricate");
+            }}
+            data-testid="db-reload-prints"
+            title="Ricarica le anteprime delle stampe del mazzo (se alcune non si caricano)"
+            className="rounded-lg thin-border panel-2 px-3.5 py-2 text-xs font-medium"
+          >
+            <span aria-hidden="true">↻ </span>Ricarica print
+          </button>
           <button
             type="button"
             onClick={() => setHandOpen(true)}
@@ -616,6 +634,15 @@ export function DeckBuilderView(): JSX.Element {
           className="panel-2 thin-border absolute bottom-4 left-1/2 z-40 -translate-x-1/2 rounded-full px-3 py-1.5 text-xs text-neutral-300 shadow-[0_6px_20px_rgba(0,0,0,0.5)]"
         >
           {removeMsg}
+        </p>
+      )}
+      {reloadMsg && (
+        <p
+          role="status"
+          data-testid="db-reload-prints-status"
+          className="panel-2 thin-border absolute bottom-4 left-1/2 z-40 -translate-x-1/2 rounded-full px-3 py-1.5 text-xs text-neutral-300 shadow-[0_6px_20px_rgba(0,0,0,0.5)]"
+        >
+          {reloadMsg}
         </p>
       )}
     </div>
