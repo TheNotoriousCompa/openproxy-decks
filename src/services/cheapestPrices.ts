@@ -94,7 +94,11 @@ async function fetchCheapestUsd(name: string): Promise<number | null> {
   const q = encodeURIComponent(`!"${canonicalName(name)}" usd>0`);
   const url = `https://api.scryfall.com/cards/search?q=${q}&unique=prints&order=usd&dir=asc`;
   try {
-    const res = await scryfallFetch(url, { headers: { Accept: "application/json" } });
+    const res = await scryfallFetch(
+      url,
+      { headers: { Accept: "application/json" } },
+      { priority: "low" },
+    );
     if (res.status === 404) return 0;
     if (!res.ok) return null;
     const json = (await res.json()) as { data?: { prices?: { usd?: string | null } }[] };

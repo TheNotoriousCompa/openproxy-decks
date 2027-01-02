@@ -181,6 +181,77 @@ export const EMPTY_FILTERS: SearchFilters = {
   dir: "auto",
 };
 
+/** Valore di filtro Scryfall: nudo se sicuro, altrimenti tra virgolette. */
+function quoteTerm(value: string): string {
+  const clean = value.trim();
+  if (/^[a-z0-9-]+$/i.test(clean)) return clean;
+  return `"${clean.replace(/"/g, "")}"`;
+}
+
+/** Bilancia parentesi/virgolette nel testo libero per evitare 400 di sintassi. */
+function balanceSyntax(raw: string): string {
+  let out = "";
+  let depth = 0;
+  let inQuotes = false;
+  for (const ch of raw) {
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+      out += ch;
+      continue;
+    }
+    if (!inQuotes && ch === "(") {
+      depth++;
+      out += ch;
+      continue;
+    }
+    if (!inQuotes && ch === ")") {
+      if (depth === 0) continue;
+      depth--;
+      out += ch;
+      continue;
+    }
+    out += ch;
+  }
+  if (inQuotes) out += '"';
+  if (depth > 0) out += ")".repeat(depth);
+  return out.trim();
+}
+
+/** Testo oracolo: niente virgolette interne che rompono la frase quotata. */
+function sanitizeOracle(raw: string): string {
+  let s = raw.trim();
+  if (s.startsWith('"')) s = s.slice(1);
+  if (s.endsWith('"')) s = s.slice(0, -1);
+  return s.replace(/"/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** Costo di mana: rimuove spazi e richede le graffe (es. "{2" → "{2}"). */
+function sanitizeManaCost(raw: string): string {
+  const s = raw.replace(/\s+/g, "");
+  if (!s) return "";
+  let out = "";
+  let open = false;
+  for (const ch of s) {
+    if (ch === "{") {
+      if (open) out += "}";
+      out += "{";
+      open = true;
+    } else if (ch === "}") {
+      if (open) {
+        out += "}";
+        open = false;
+      }
+    } else if (ch === '"' || ch === ":" || ch === "(" || ch === ")") {
+      /* sintassi estranea al costo: ignorata */
+    } else {
+      out += ch;
+    }
+  }
+  if (open) out += "}";
+  out = out.replace(/\{\}/g, "");
+  return /[a-z0-9]/i.test(out) ? out : "";
+}
+
 /** Termine colore/identità: all → AND di termini, any → OR tra parentesi. */
 function colorTerm(prefix: "c" | "id", letters: string[], mode: ColorMode): string | null {
   const onlyColorless = letters.length === 1 && letters[0] === "C";
@@ -203,7 +274,7 @@ export function buildSearchQuery(f: SearchFilters): string {
   const parts: string[] = [];
   if (f.commanderLegal) parts.push("f:commander");
   if (f.legendaryOnly) parts.push("t:legendary");
-  if (f.type.trim()) parts.push(`t:${f.type.trim().toLowerCase()}`);
+  if (f.type.trim()) parts.push(`t:${quoteTerm(f.type.trim().toLowerCase())}`);
   // Tipo effettivo (type line): ogni parola diventa un t: (AND), così
   // "phyrexian cleric" o "Creature — Phyrexian" trovano la combinazione esatta.
   const typeWords = f.typeText
@@ -211,21 +282,24 @@ export function buildSearchQuery(f: SearchFilters): string {
     .toLowerCase()
     .split(/[\s—–,()]+/)
     .map((w) => w.replace(/^["']+|["']+$/g, ""))
-    .filter(Boolean);
-  for (const w of typeWords) parts.push(`t:${w}`);
+    .filter((w) => /[a-z0-9]/i.test(w));
+  for (const w of typeWords) parts.push(`t:${quoteTerm(w)}`);
   const ct = colorTerm("c", f.colors, f.colorMode);
   if (ct) parts.push(ct);
   const it = colorTerm("id", f.identity, f.identityMode);
   if (it) parts.push(it);
-  if (f.set.trim()) parts.push(`e:${f.set.trim().toLowerCase()}`);
+  if (f.set.trim()) parts.push(`e:${quoteTerm(f.set.trim().toLowerCase())}`);
   if (f.mv !== null) parts.push(`mv${f.mvOp}${f.mv}`);
-  if (f.manaCost.trim()) parts.push(`mana:${f.manaCost.trim()}`);
+  const mana = sanitizeManaCost(f.manaCost);
+  if (mana) parts.push(`mana:${mana}`);
   if (f.pow !== null) parts.push(`pow${f.powOp}${f.pow}`);
   if (f.tou !== null) parts.push(`tou${f.touOp}${f.tou}`);
   if (f.loy !== null) parts.push(`loy${f.loyOp}${f.loy}`);
   if (f.rarity) parts.push(`r:${f.rarity}`);
-  if (f.oracle.trim()) parts.push(`o:"${f.oracle.trim()}"`);
-  if (f.text.trim()) parts.push(`(${f.text.trim()})`);
+  const oracle = sanitizeOracle(f.oracle);
+  if (oracle) parts.push(`o:"${oracle}"`);
+  const text = balanceSyntax(f.text.trim());
+  if (text && /[a-z0-9]/i.test(text)) parts.push(`(${text})`);
   return parts.join(" ");
 }
 
@@ -236,9 +310,31 @@ export interface SearchResult {
 }
 
 async function fetchSearch(url: string, signal: AbortSignal): Promise<SearchResult> {
-  const res = await scryfallFetch(url, { signal, headers: { Accept: "application/json" } });
+  const res = await scryfallFetch(
+    url,
+    { signal, headers: { Accept: "application/json" } },
+    { priority: "high" },
+  );
   if (res.status === 404) return { hits: [], total: 0, hasMore: false };
-  if (!res.ok) throw new Error(`Scryfall ${res.status}`);
+  if (!res.ok) {
+    if (res.status === 429) {
+      throw new Error("Scryfall sta limitando le richieste: riprova tra qualche secondo");
+    }
+    let detail = "";
+    try {
+      const body = (await res.json()) as { details?: unknown; warnings?: unknown };
+      detail =
+        typeof body.details === "string"
+          ? body.details
+          : Array.isArray(body.warnings)
+            ? body.warnings.filter((w): w is string => typeof w === "string").join(" ")
+            : "";
+    } catch {
+      /* corpo non JSON */
+    }
+    detail = detail.slice(0, 180);
+    throw new Error(detail ? `Scryfall ${res.status}: ${detail}` : `Scryfall ${res.status}`);
+  }
   const json = (await res.json()) as { data?: unknown[]; total_cards?: number; has_more?: boolean };
   return {
     hits: (json.data ?? []).map(toHit).filter((h): h is SearchHit => h !== null),
@@ -263,10 +359,11 @@ export async function fetchCommanderIdentity(
   name: string,
   signal: AbortSignal,
 ): Promise<string[] | null> {
-  const res = await scryfallFetch(`${API}/cards/named?exact=${encodeURIComponent(name)}`, {
-    signal,
-    headers: { Accept: "application/json" },
-  });
+  const res = await scryfallFetch(
+    `${API}/cards/named?exact=${encodeURIComponent(name)}`,
+    { signal, headers: { Accept: "application/json" } },
+    { priority: "high" },
+  );
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Scryfall ${res.status}`);
   const json = (await res.json()) as { color_identity?: unknown };

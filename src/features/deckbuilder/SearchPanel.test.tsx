@@ -357,6 +357,57 @@ describe("SearchPanel", () => {
     expect(searchCall).not.toContain("id%3Ar+id%3Ag");
   });
 
+  it("ricerca avanzata: senza filtri non parte una query vuota", () => {
+    seedCommander();
+    render(<SearchPanel />, { wrapper });
+    fireEvent.click(screen.getByText("Ricerca avanzata"));
+    fireEvent.click(screen.getByTestId("adv-search"));
+    expect(screen.getByTestId("adv-modal")).toBeInTheDocument();
+    expect(screen.getByTestId("adv-error")).toHaveTextContent(/almeno un filtro/i);
+    const calls = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls.map(
+      (c) => c[0] ?? "",
+    );
+    expect(calls.some((u) => u.includes("/cards/search"))).toBe(false);
+  });
+
+  it("ricerca avanzata: mostra il motivo dell'errore Scryfall e permette di riprovare", async () => {
+    seedCommander();
+    let fail = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/cards/named")) {
+          return { status: 200, ok: true, json: async () => ({ color_identity: ["R", "G"] }) };
+        }
+        if (fail) {
+          return {
+            status: 400,
+            ok: false,
+            json: async () => ({ details: "Query non valida." }),
+          };
+        }
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            data: [hit("x1", "Dragon A", ["R"])],
+            total_cards: 1,
+            has_more: false,
+          }),
+        };
+      }),
+    );
+    render(<SearchPanel />, { wrapper });
+    fireEvent.click(screen.getByText("Ricerca avanzata"));
+    fireEvent.change(screen.getByTestId("adv-text"), { target: { value: "dragon" } });
+    fireEvent.click(screen.getByTestId("adv-search"));
+    const err = await screen.findByTestId("search-error", {}, { timeout: 4000 });
+    expect(err).toHaveTextContent("Scryfall 400: Query non valida.");
+    fail = false;
+    fireEvent.click(screen.getByTestId("search-retry"));
+    expect(await screen.findByTestId("hit-x1", {}, { timeout: 4000 })).toBeInTheDocument();
+  });
+
   it("consigliati: stessa stampa del deck ignorata e stampe duplicate mostrate una volta", async () => {
     seedCommander();
     vi.stubGlobal(

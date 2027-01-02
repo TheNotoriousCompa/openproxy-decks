@@ -29,6 +29,8 @@ export interface ActiveSearch {
   q: string;
   order: SearchOrder;
   dir: SearchDir;
+  /** cambia a ogni invio: rende rifattibile anche la stessa ricerca dopo un errore */
+  nonce?: number;
 }
 
 /** Presenza in collezione di un risultato: stessa stampa e/o altre stampe. */
@@ -76,6 +78,7 @@ export function SearchPanel({
   const [search, setSearch] = useState<ActiveSearch | null>(null);
   const [advOpen, setAdvOpen] = useState(false);
   const quickRef = useRef<HTMLInputElement>(null);
+  const searchSeq = useRef(0);
   const commanderEnabled = useCommanderEnabled();
   const collectLoaded = useCollection((s) => s.loaded);
   const collectLoad = useCollection((s) => s.load);
@@ -110,7 +113,7 @@ export function SearchPanel({
     if (!text) return;
     // Ricerca libera (nessun f:commander): anche le carte bannate in Commander
     // come Karakas devono comparire; il filtro Commander resta nella ricerca avanzata.
-    setSearch({ q: text, order: "edhrec", dir: "auto" });
+    setSearch({ q: text, order: "edhrec", dir: "auto", nonce: ++searchSeq.current });
     setActiveTab("results");
   };
 
@@ -191,7 +194,12 @@ export function SearchPanel({
         <AdvancedModal
           onClose={() => setAdvOpen(false)}
           onSearch={(f) => {
-            setSearch({ q: buildSearchQuery(f), order: f.order, dir: f.dir });
+            setSearch({
+              q: buildSearchQuery(f),
+              order: f.order,
+              dir: f.dir,
+              nonce: ++searchSeq.current,
+            });
             setAdvOpen(false);
             setActiveTab("results");
           }}
@@ -510,7 +518,13 @@ function ResultsTab({
   onHover?: (hit: SearchHit) => void;
 }): JSX.Element {
   const result = useQuery({
-    queryKey: ["cardfinder", search?.q ?? "", search?.order ?? "", search?.dir ?? ""],
+    queryKey: [
+      "cardfinder",
+      search?.q ?? "",
+      search?.order ?? "",
+      search?.dir ?? "",
+      search?.nonce ?? 0,
+    ],
     queryFn: ({ signal }) =>
       searchCardsAdvanced(
         search?.q ?? "",
@@ -520,7 +534,9 @@ function ResultsTab({
     enabled: search !== null && search.q.trim().length > 0,
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
-    retry: 1,
+    // Un 400 di sintassi non si risolve ritentando: mostra subito il dettaglio.
+    retry: (count, err) =>
+      count < 1 && !/^Scryfall 400\b/.test(err instanceof Error ? err.message : ""),
   });
 
   if (!search) {
@@ -531,7 +547,22 @@ function ResultsTab({
     );
   }
   if (result.isLoading) return <p className="text-xs text-neutral-400">Ricerca…</p>;
-  if (result.isError) return <p className="text-xs text-red-400">Ricerca fallita — riprova.</p>;
+  if (result.isError) {
+    const detail = result.error instanceof Error ? result.error.message : "riprova.";
+    return (
+      <div role="alert" data-testid="search-error" className="rounded-lg thin-border panel-2 p-2.5">
+        <p className="text-xs text-red-400">Ricerca fallita — {detail}</p>
+        <button
+          type="button"
+          onClick={() => void result.refetch()}
+          data-testid="search-retry"
+          className="mt-1.5 rounded bg-neutral-200 px-2.5 py-1 text-[11px] font-bold text-black"
+        >
+          Riprova
+        </button>
+      </div>
+    );
+  }
   return (
     <ResultsGrid
       hits={result.data?.hits ?? []}
@@ -934,6 +965,7 @@ function AdvancedModal({
 }): JSX.Element {
   const [f, setF] = useState<SearchFilters>({ ...EMPTY_FILTERS });
   const [showLegend, setShowLegend] = useState(false);
+  const [error, setError] = useState("");
   /** Identità del comandante del mazzo attivo: scorciatoia per il filtro identità. */
   const deck = useDeck((s) => s.deck);
   const commander = deck.find((c) => isCommander(c)) ?? null;
@@ -955,14 +987,19 @@ function AdvancedModal({
     retry: 0,
   });
   const typeCatalog = typeCatalogQuery.data ?? fallbackCatalog();
-  const set = (patch: Partial<SearchFilters>): void => setF((prev) => ({ ...prev, ...patch }));
+  const set = (patch: Partial<SearchFilters>): void => {
+    setError("");
+    setF((prev) => ({ ...prev, ...patch }));
+  };
 
-  const toggleIn = (key: "colors" | "identity", c: string): void =>
+  const toggleIn = (key: "colors" | "identity", c: string): void => {
+    setError("");
     setF((prev) => {
       const arr = prev[key];
       const next = arr.includes(c) ? arr.filter((x) => x !== c) : [...arr, c];
       return { ...prev, [key]: next };
     });
+  };
 
   const num = (v: string): number | null => {
     if (v.trim() === "") return null;
@@ -1311,6 +1348,11 @@ function AdvancedModal({
         <p className="mb-2 text-[11px] text-neutral-400">
           La ricerca viene convertita in sintassi Scryfall.
         </p>
+        {error && (
+          <p role="alert" data-testid="adv-error" className="mb-2 text-xs text-red-400">
+            {error}
+          </p>
+        )}
         <div className="flex justify-end gap-2">
           <button
             type="button"
@@ -1321,7 +1363,14 @@ function AdvancedModal({
           </button>
           <button
             type="button"
-            onClick={() => onSearch(f)}
+            onClick={() => {
+              if (!buildSearchQuery(f).trim()) {
+                setError("Seleziona almeno un filtro per cercare.");
+                return;
+              }
+              setError("");
+              onSearch(f);
+            }}
             data-testid="adv-search"
             className="rounded bg-neutral-200 px-4 py-1.5 text-xs font-bold text-black"
           >

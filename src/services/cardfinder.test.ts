@@ -62,6 +62,22 @@ describe("buildSearchQuery", () => {
       }),
     ).toBe("e:40k mana:{2}{G}{G} pow>=4 tou<=2 loy=3 o:\"draw a card\"");
   });
+  it("gestisce valori con spazi/apostrofi e input potenzialmente invalidi", () => {
+    // tipo dal catalogo con spazio (es. Time Lord) → tra virgolette
+    expect(buildSearchQuery({ ...EMPTY_FILTERS, type: "Time Lord" })).toBe('t:"time lord"');
+    // typeText: trattino-en dash ignorato, apostrofo quotato, trattino interno ok
+    expect(
+      buildSearchQuery({ ...EMPTY_FILTERS, typeText: "Creature - Assembly-Worker C'tan" }),
+    ).toBe('t:creature t:assembly-worker t:"c\'tan"');
+    // parentesi non chiuse nel testo libero → bilanciate (niente 400 Scryfall)
+    expect(buildSearchQuery({ ...EMPTY_FILTERS, text: "Sol Ring (CMM" })).toBe("(Sol Ring (CMM))");
+    // virgolette interne nell'oracolo rimosse
+    expect(buildSearchQuery({ ...EMPTY_FILTERS, oracle: '"say "hi""' })).toBe('o:"say hi"');
+    // graffe del costo di mana riequilibrate; termini vuoti scartati
+    expect(buildSearchQuery({ ...EMPTY_FILTERS, manaCost: "{2" })).toBe("mana:{2}");
+    expect(buildSearchQuery({ ...EMPTY_FILTERS, manaCost: "{" })).toBe("");
+    expect(buildSearchQuery({ ...EMPTY_FILTERS, text: "()" })).toBe("");
+  });
   it("testo libero in coda, leggendari per comandanti", () => {
     expect(buildSearchQuery({ ...EMPTY_FILTERS, text: "dragon", legendaryOnly: true })).toBe(
       "t:legendary (dragon)",
@@ -133,6 +149,34 @@ describe("searchCardsAdvanced order/dir", () => {
     const url = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls[0]?.[0] ?? "";
     expect(url).toContain("order=cmc");
     expect(url).toContain("dir=asc");
+  });
+
+  it("400: riporta il dettaglio Scryfall invece di un generico errore", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        status: 400,
+        ok: false,
+        json: async () => ({ details: "Your search contains unclosed parentheses." }),
+      })),
+    );
+    await expect(
+      searchCardsAdvanced("(foo", { order: "edhrec", dir: "auto" }, new AbortController().signal),
+    ).rejects.toThrow("Scryfall 400: Your search contains unclosed parentheses.");
+  });
+
+  it("429: messaggio chiaro sul limite richieste", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        status: 429,
+        ok: false,
+        json: async () => ({ details: "You are being rate-limited." }),
+      })),
+    );
+    await expect(
+      searchCardsAdvanced("dragon", { order: "edhrec", dir: "auto" }, new AbortController().signal),
+    ).rejects.toThrow(/limitando le richieste/);
   });
 });
 
