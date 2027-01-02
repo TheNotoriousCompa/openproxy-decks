@@ -288,7 +288,9 @@ describe("SearchPanel", () => {
     expect(await screen.findByTestId("hit-x1", {}, { timeout: 4000 })).toBeInTheDocument();
     const calls = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls.map((c) => c[0] ?? "");
     const searchCall = calls.find((u) => u.includes("/cards/search")) ?? "";
-    expect(searchCall).not.toContain("f%3Acommander");
+    // mazzo Commander: solo carte giocabili (legali + identità del comandante RG)
+    expect(searchCall).toContain("f%3Acommander");
+    expect(searchCall).toContain("id%3C%3Drg");
     expect(searchCall).toContain("q=dragon");
     expect(searchCall).toContain("order=edhrec");
   });
@@ -313,10 +315,11 @@ describe("SearchPanel", () => {
     expect(searchCall).toContain("t%3Acreature");
     expect(searchCall).toContain("c%3Ar");
     expect(searchCall).toContain("c%3Ag");
-    expect(searchCall).not.toContain("f%3Acommander");
+    expect(searchCall).toContain("f%3Acommander");
+    expect(searchCall).toContain("id%3C%3Drg");
   });
 
-  it("ricerca avanzata: trova Karakas (terra leggendaria, identità W, bannata in Commander)", async () => {
+  it("ricerca avanzata: Karakas resta filtrata da f:commander automatico", async () => {
     seedCommander();
     render(<SearchPanel />, { wrapper });
     fireEvent.click(screen.getByText("Ricerca avanzata"));
@@ -332,7 +335,8 @@ describe("SearchPanel", () => {
     expect(searchCall).toContain("t%3Aland");
     expect(searchCall).toContain("id%3C%3Dw");
     expect(searchCall).toContain("Karakas");
-    expect(searchCall).not.toContain("f%3Acommander");
+    expect(searchCall).toContain("f%3Acommander");
+    expect(searchCall).toContain("id%3C%3Drg");
   });
 
   it("ricerca avanzata: tipo effettivo (es. phyrexian) + colori del comandante", async () => {
@@ -357,6 +361,60 @@ describe("SearchPanel", () => {
     expect(searchCall).not.toContain("id%3Ar+id%3Ag");
   });
 
+  it("risultati ricerca: esclude le carte già nel mazzo e si aggiorna dopo l'aggiunta", async () => {
+    seedCommander();
+    useDeck.getState().add({
+      name: "Dragon A",
+      qty: 1,
+      zone: "main",
+      provider: "scryfall",
+      hasBack: false,
+    });
+    render(<SearchPanel />, { wrapper });
+    fireEvent.change(screen.getByTestId("cf-text"), { target: { value: "dragon" } });
+    fireEvent.click(screen.getByTestId("cf-search"));
+    // Dragon A è già nel mazzo: nascosto, restano gli altri risultati
+    expect(await screen.findByTestId("hit-x2", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.queryByTestId("hit-x1")).toBeNull();
+    expect(screen.getByText(/1 già nel mazzo esclusa/)).toBeInTheDocument();
+
+    // aggiungo Elf B dai risultati: sparisce subito dalla lista
+    const tile = screen.getByTestId("hit-x2");
+    const addBtn = tile.querySelector('button[aria-label="Aggiungi Elf B alla lista"]');
+    expect(addBtn).not.toBeNull();
+    fireEvent.click(addBtn as HTMLElement);
+    await waitFor(() => expect(screen.queryByTestId("hit-x2")).toBeNull());
+    expect(screen.getByText(/2 già nel mazzo escluse/)).toBeInTheDocument();
+  });
+
+  it("risultati ricerca: se tutte le carte trovate sono nel mazzo lo dice", async () => {
+    useDeck.getState().hydrate([]);
+    useDeck.getState().add({
+      name: "Dragon A",
+      qty: 1,
+      zone: "main",
+      provider: "scryfall",
+      hasBack: false,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        status: 200,
+        ok: true,
+        json: async () => ({
+          data: [hit("x1", "Dragon A", ["R"])],
+          total_cards: 1,
+          has_more: false,
+        }),
+      })),
+    );
+    render(<SearchPanel />, { wrapper });
+    fireEvent.change(screen.getByTestId("cf-text"), { target: { value: "dragon" } });
+    fireEvent.click(screen.getByTestId("cf-search"));
+    const empty = await screen.findByTestId("search-empty", {}, { timeout: 4000 });
+    expect(empty).toHaveTextContent("1 carta già nel mazzo esclusa.");
+  });
+
   it("ricerca avanzata: bicolore nell'identità del comandante", async () => {
     seedCommander();
     render(<SearchPanel />, { wrapper });
@@ -375,6 +433,94 @@ describe("SearchPanel", () => {
     expect(searchCall).toContain("t%3Aartifact");
     expect(searchCall).toContain("c%3D2");
     expect(searchCall).toContain("id%3C%3Drg");
+    expect(searchCall).toContain("f%3Acommander");
+  });
+
+  it("Aragorn WURG: esclude automaticamente le carte nere dall'identità", async () => {
+    useDeck.getState().hydrate([
+      {
+        id: "cmd-aragorn",
+        name: "Aragorn, the Uniter",
+        qty: 1,
+        zone: "commander",
+        provider: "scryfall",
+        hasBack: false,
+        sortOrder: 0,
+      },
+    ]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/cards/named")) {
+          return {
+            status: 200,
+            ok: true,
+            json: async () => ({ color_identity: ["W", "U", "R", "G"] }),
+          };
+        }
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            data: [hit("x1", "Artifact A", ["W"])],
+            total_cards: 1,
+            has_more: false,
+          }),
+        };
+      }),
+    );
+    render(<SearchPanel />, { wrapper });
+    fireEvent.change(screen.getByTestId("cf-text"), { target: { value: "artifact" } });
+    fireEvent.click(screen.getByTestId("cf-search"));
+    expect(await screen.findByTestId("hit-x1", {}, { timeout: 4000 })).toBeInTheDocument();
+    const calls = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls.map(
+      (c) => c[0] ?? "",
+    );
+    const searchCalls = calls.filter((u) => u.includes("/cards/search"));
+    expect(searchCalls.length).toBeGreaterThan(0);
+    for (const call of searchCalls) {
+      expect(call).toContain("f%3Acommander");
+      expect(call).toContain("id%3C%3Dwurg");
+      // nessun vincolo che ammetta il nero
+      expect(call).not.toMatch(/id%3C%3D[^&]*b/i);
+    }
+    const rules = await screen.findByTestId("search-rules");
+    expect(rules).toHaveTextContent("legali Commander");
+    expect(rules).toHaveTextContent("WURG");
+  });
+
+  it("formato non Commander: applica la legalità del formato senza identità", async () => {
+    useProjects.setState({
+      projects: [
+        {
+          id: "p-modern",
+          name: "Modern",
+          created_at: "",
+          updated_at: "",
+          manifest: {
+            version: 1,
+            deck: [],
+            print: { ...DEFAULT_PRINT, guides: { ...DEFAULT_PRINT.guides } },
+            kind: "deck",
+            format: "modern",
+          },
+        },
+      ],
+      activeId: "p-modern",
+    });
+    render(<SearchPanel />, { wrapper });
+    fireEvent.change(screen.getByTestId("cf-text"), { target: { value: "bolt" } });
+    fireEvent.click(screen.getByTestId("cf-search"));
+    await screen.findByTestId("hit-x1", {}, { timeout: 4000 });
+    const calls = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls.map(
+      (c) => c[0] ?? "",
+    );
+    const searchCall = calls.filter((u) => u.includes("/cards/search")).pop() ?? "";
+    expect(searchCall).toContain("q=bolt");
+    expect(searchCall).toContain("f%3Amodern");
+    expect(searchCall).not.toContain("id%3C%3D");
+    expect(searchCall).not.toContain("f%3Acommander");
+    expect(await screen.findByTestId("search-rules")).toHaveTextContent("legali Modern");
   });
 
   it("ricerca avanzata: solo i colori selezionati (es. W+U)", async () => {

@@ -8,6 +8,7 @@ import {
   resolveMetaBulk,
   resolveTypeLine,
   searchCardsAdvanced,
+  withPlayableRules,
   EMPTY_FILTERS,
   type SearchFilters,
   type SearchHit,
@@ -133,6 +134,31 @@ describe("buildSearchQuery", () => {
         identity: ["W"],
       }),
     ).toBe("f:commander t:legendary t:land id<=w (Karakas)");
+  });
+});
+
+describe("withPlayableRules", () => {
+  it("Commander: legalità + identità del comandante (Aragorn WURG)", () => {
+    expect(
+      withPlayableRules("t:artifact c=2", {
+        format: "commander",
+        commanderIdentity: ["W", "U", "R", "G"],
+      }),
+    ).toBe("t:artifact c=2 f:commander id<=wurg");
+    expect(
+      withPlayableRules("(dragon)", { format: "commander", commanderIdentity: [] }),
+    ).toBe("(dragon) f:commander id=colorless");
+  });
+  it("altri formati: solo legalità; Liste/Altro nessun vincolo", () => {
+    expect(withPlayableRules("t:creature", { format: "standard" })).toBe("t:creature f:standard");
+    expect(withPlayableRules("t:creature", { format: "modern" })).toBe("t:creature f:modern");
+    expect(withPlayableRules("t:creature", { format: "other" })).toBe("t:creature");
+    expect(withPlayableRules("  ", { format: "commander" })).toBe("f:commander");
+  });
+  it("protegge le OR del testo libero con parentesi", () => {
+    expect(
+      withPlayableRules("t:fish OR t:bird", { format: "commander", commanderIdentity: ["U"] }),
+    ).toBe("(t:fish OR t:bird) f:commander id<=u");
   });
 });
 

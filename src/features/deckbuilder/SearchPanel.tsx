@@ -5,15 +5,16 @@ import { openExternal } from "@/lib/external";
 import { edhrecCommanderUrl } from "@/lib/edhrec";
 import { scryfallFetch } from "@/services/scryfallHttp";
 import { isMassLandDenial, computeBracket, BRACKET_LABEL } from "@/lib/bracket";
-import { findMeta } from "@/lib/cardmetaCache";
+import { cachedMeta, findMeta, refOf } from "@/lib/cardmetaCache";
 import { useCardMeta } from "@/hooks/useCardTypes";
-import { useCommanderEnabled } from "@/hooks/useDeckProfile";
+import { useCommanderEnabled, useDeckProfile } from "@/hooks/useDeckProfile";
 import {
   buildSearchQuery,
   EMPTY_FILTERS,
   fetchCommanderIdentity,
   fetchRecs,
   searchCardsAdvanced,
+  withPlayableRules,
   type FilterOp,
   type SearchDir,
   type SearchFilters,
@@ -434,6 +435,14 @@ function HitPreview({ hit, owned }: { hit: SearchHit | null; owned: OwnedInfo | 
   );
 }
 
+/** Chiavi nome per escludere dal risultato le carte già nel deck (anche DFC). */
+function nameKeys(name: string): string[] {
+  const full = name.trim().toLowerCase();
+  if (!full) return [];
+  const front = full.split(" // ")[0]?.trim() ?? full;
+  return front && front !== full ? [full, front] : [full];
+}
+
 function ResultsGrid({
   hits,
   total,
@@ -441,6 +450,8 @@ function ResultsGrid({
   emptyHint,
   large = false,
   columns,
+  hiddenInDeck = 0,
+  rulesNote,
   onHover,
 }: {
   hits: SearchHit[];
@@ -451,6 +462,10 @@ function ResultsGrid({
   large?: boolean;
   /** colonne fisse (es. 5 per i Consigliati EDHREC) */
   columns?: 2 | 4 | 5;
+  /** risultati della pagina già presenti nel mazzo (nascosti) */
+  hiddenInDeck?: number;
+  /** riepilogo filtri automatici (legalità formato / identità comandante) */
+  rulesNote?: string;
   onHover?: (hit: SearchHit) => void;
 }): JSX.Element {
   const { add, justAdded } = useQuickAdd();
@@ -463,7 +478,15 @@ function ResultsGrid({
   useEffect(() => {
     if (large && hits[0]) onHover?.(hits[0]);
   }, [firstId, large, onHover, hits]);
-  if (hits.length === 0) return <p className="text-xs text-neutral-400">{emptyHint}</p>;
+  if (hits.length === 0) {
+    return (
+      <p className="text-xs text-neutral-400" data-testid="search-empty">
+        {hiddenInDeck > 0
+          ? `${hiddenInDeck} ${hiddenInDeck === 1 ? "carta" : "carte"} già nel mazzo ${hiddenInDeck === 1 ? "esclusa" : "escluse"}.`
+          : emptyHint}
+      </p>
+    );
+  }
   const gridClass =
     columns === 5
       ? "grid grid-cols-5 gap-2.5"
@@ -473,9 +496,18 @@ function ResultsGrid({
   return (
     <div>
       {!large && <HitPreview hit={hovered} owned={hovered ? ownedLookup(hovered) : null} />}
-      <p className="mb-2.5 text-[11px] text-neutral-400" aria-live="polite">
-        {total > 0 ? `${total} risultati` : `${hits.length} carte`}{hasMore ? " — primi per rank" : ""}
+      <p className={`${rulesNote ? "mb-1" : "mb-2.5"} text-[11px] text-neutral-400`} aria-live="polite">
+        {total > 0 ? `${total} risultati` : `${hits.length} carte`}
+        {hiddenInDeck > 0
+          ? ` · ${hiddenInDeck} già nel mazzo ${hiddenInDeck === 1 ? "esclusa" : "escluse"}`
+          : ""}
+        {hasMore ? " — primi per rank" : ""}
       </p>
+      {rulesNote && (
+        <p className="mb-2.5 text-[10px] text-neutral-500" data-testid="search-rules">
+          {rulesNote}
+        </p>
+      )}
       <div className={gridClass}>
         {hits.map((h) => (
           <HitTile
@@ -517,27 +549,89 @@ function ResultsTab({
   large?: boolean;
   onHover?: (hit: SearchHit) => void;
 }): JSX.Element {
+  const profile = useDeckProfile();
+  const deck = useDeck((s) => s.deck);
+  const excludeNames = useMemo(() => {
+    const out = new Set<string>();
+    for (const card of deck) {
+      for (const key of nameKeys(card.name)) out.add(key);
+    }
+    return out;
+  }, [deck]);
+  /** Commander del mazzo attivo: l'identità vincola le carte giocabili. */
+  const commander = deck.find((c) => isCommander(c)) ?? null;
+  const useCommanderIdentity = profile.format === "commander" && commander !== null;
+  const cachedIdentity = commander ? cachedMeta(refOf(commander))?.colorIdentity : undefined;
+  const identityQuery = useQuery({
+    queryKey: ["commander-identity", commander?.name ?? ""],
+    queryFn: ({ signal }) => fetchCommanderIdentity(commander?.name ?? "", signal),
+    enabled: useCommanderIdentity,
+    staleTime: 30 * 60 * 1000,
+    retry: 1,
+  });
+  const identityResolved =
+    !useCommanderIdentity ||
+    identityQuery.data !== undefined ||
+    identityQuery.isError ||
+    cachedIdentity !== undefined;
+  const commanderIdentity: string[] | undefined =
+    !useCommanderIdentity
+      ? undefined
+      : identityQuery.data !== undefined && identityQuery.data !== null
+        ? identityQuery.data
+        : cachedIdentity;
+  const effectiveQuery = useMemo(
+    () =>
+      search
+        ? withPlayableRules(search.q, {
+            format: profile.format,
+            commanderIdentity: useCommanderIdentity ? commanderIdentity : undefined,
+          })
+        : "",
+    [search, profile.format, useCommanderIdentity, commanderIdentity],
+  );
   const result = useQuery({
     queryKey: [
       "cardfinder",
-      search?.q ?? "",
+      effectiveQuery,
       search?.order ?? "",
       search?.dir ?? "",
       search?.nonce ?? 0,
     ],
     queryFn: ({ signal }) =>
       searchCardsAdvanced(
-        search?.q ?? "",
+        effectiveQuery,
         { order: search?.order ?? "edhrec", dir: search?.dir ?? "auto" },
         signal,
       ),
-    enabled: search !== null && search.q.trim().length > 0,
+    enabled: search !== null && search.q.trim().length > 0 && identityResolved,
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     // Un 400 di sintassi non si risolve ritentando: mostra subito il dettaglio.
     retry: (count, err) =>
       count < 1 && !/^Scryfall 400\b/.test(err instanceof Error ? err.message : ""),
   });
+  const allHits = result.data?.hits ?? [];
+  const hits = useMemo(
+    () => allHits.filter((h) => !nameKeys(h.name).some((k) => excludeNames.has(k))),
+    [allHits, excludeNames],
+  );
+  const hiddenInDeck = allHits.length - hits.length;
+  const rulesNote = useMemo(() => {
+    if (!search) return undefined;
+    if (profile.format === "commander") {
+      const letters = commanderIdentity
+        ? [...commanderIdentity]
+            .sort((a, b) => "WUBRG".indexOf(a.toUpperCase()) - "WUBRG".indexOf(b.toUpperCase()))
+            .join("")
+        : "";
+      return `Solo carte giocabili: legali Commander${letters ? ` · identità comandante ${letters}` : ""}.`;
+    }
+    if (profile.format && profile.format !== "other") {
+      return `Solo carte giocabili: legali ${profile.label}.`;
+    }
+    return undefined;
+  }, [search, profile.format, profile.label, commanderIdentity]);
 
   if (!search) {
     return (
@@ -546,6 +640,7 @@ function ResultsTab({
       </p>
     );
   }
+  if (!identityResolved) return <p className="text-xs text-neutral-400">Identità comandante…</p>;
   if (result.isLoading) return <p className="text-xs text-neutral-400">Ricerca…</p>;
   if (result.isError) {
     const detail = result.error instanceof Error ? result.error.message : "riprova.";
@@ -565,10 +660,12 @@ function ResultsTab({
   }
   return (
     <ResultsGrid
-      hits={result.data?.hits ?? []}
+      hits={hits}
       total={result.data?.total ?? 0}
       hasMore={result.data?.hasMore ?? false}
       emptyHint="Nessun risultato con questi filtri."
+      hiddenInDeck={hiddenInDeck}
+      rulesNote={rulesNote}
       large={large}
       onHover={onHover}
     />
@@ -1199,8 +1296,12 @@ function AdvancedModal({
                 <span className="text-neutral-400">Karakas ha identità bianca (W).</span>
               </li>
               <li>
-                <b className="text-neutral-100">Solo legali Commander (f:commander)</b> — esclude le
-                carte bannate in Commander, tra cui Karakas: lascialo spento per cercarle.
+                <b className="text-neutral-100">Filtri automatici di giocabilità</b> — in un mazzo
+                Commander ogni ricerca aggiunge <code>f:commander</code> e l&apos;identità del
+                comandante <code>id&lt;=…</code>: niente carte bannate (es. Karakas) né carte fuori
+                dai colori del comandante (con Aragorn WURG le carte nere non compaiono). Negli
+                altri formati aggiunge <code>f:standard</code>, <code>f:modern</code>, ecc.; nelle
+                Liste nessun vincolo.
               </li>
               <li>
                 <b className="text-neutral-100">Solo leggendari (t:legendary)</b> — supertype
@@ -1221,9 +1322,8 @@ function AdvancedModal({
               </li>
             </ul>
             <p className="mt-2 text-neutral-400">
-              Karakas: Tipo <b className="text-neutral-200">Terra</b>, Solo leggendari, Identità{" "}
-              <b className="text-neutral-200">W</b>, Nome <b className="text-neutral-200">Karakas</b>,
-              senza «Solo legali Commander».
+              Nel mazzo Commander le carte non giocabili (es. Karakas, bannata, o le carte nere con
+              un comandante WURG) sono escluse automaticamente.
             </p>
           </div>
         )}
@@ -1347,18 +1447,9 @@ function AdvancedModal({
               <option value="desc">Decrescente</option>
             </select>
           </label>
-          <label
-            className="flex items-end gap-2 pb-1 text-xs text-neutral-300"
-            title="Aggiunge f:commander: esclude le carte bannate in Commander (es. Karakas)"
-          >
-            <input
-              type="checkbox"
-              checked={f.commanderLegal}
-              onChange={(e) => set({ commanderLegal: e.target.checked })}
-              data-testid="adv-commander-legal"
-            />
-            Solo legali Commander
-          </label>
+          <p className="flex items-end pb-1 text-[10px] leading-tight text-neutral-500">
+            Legalità del formato e colori del comandante sono applicati automaticamente.
+          </p>
         </div>
         <label className="mb-3 flex items-center gap-2 text-xs text-neutral-300" title="Utile per cercare comandanti">
           <input

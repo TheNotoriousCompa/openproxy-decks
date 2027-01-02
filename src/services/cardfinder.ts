@@ -327,6 +327,48 @@ export function buildSearchQuery(f: SearchFilters): string {
   return parts.join(" ");
 }
 
+export interface PlayableRules {
+  /** formato del progetto: commander, standard, pioneer, modern, legacy, vintage, pauper, other */
+  format?: string | null;
+  /**
+   * Identità di colore del comandante (solo Commander):
+   * [] = comandante incolore → id=colorless; undefined = non applicare.
+   */
+  commanderIdentity?: string[] | null;
+}
+
+const FORMAT_FILTERS = new Set([
+  "commander",
+  "standard",
+  "pioneer",
+  "modern",
+  "legacy",
+  "vintage",
+  "pauper",
+]);
+
+/**
+ * Aggiunge i vincoli di giocabilità alla query di ricerca:
+ * legalità nel formato del mazzo (f:…) e, per Commander, identità del
+ * comandante (id<=…). Le Liste/Altro non hanno vincoli di formato.
+ */
+export function withPlayableRules(query: string, rules: PlayableRules): string {
+  const base = query.trim();
+  const core = base && /\bor\b/i.test(base) ? `(${base})` : base;
+  const parts: string[] = core ? [core] : [];
+  const fmt = (rules.format ?? "").trim().toLowerCase();
+  if (!FORMAT_FILTERS.has(fmt)) return parts.join(" ");
+  parts.push(`f:${fmt}`);
+  if (fmt === "commander" && rules.commanderIdentity !== undefined && rules.commanderIdentity !== null) {
+    const letters = rules.commanderIdentity
+      .map((c) => c.trim().toLowerCase())
+      .filter(Boolean)
+      .join("");
+    parts.push(letters ? `id<=${letters}` : "id=colorless");
+  }
+  return parts.join(" ");
+}
+
 export interface SearchResult {
   hits: SearchHit[];
   total: number;
