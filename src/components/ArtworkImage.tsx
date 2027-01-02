@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useArtworkSrc, fetchBackendThumb, isBackendThumbable } from "@/hooks/useArtwork";
+import { PixelSpinner } from "@/components/PixelSpinner";
 
 interface ArtworkImageProps {
   stored?: string;
@@ -50,8 +51,12 @@ export function ArtworkImage({ stored, name, imgClassName, backendThumb, onClick
         <span className="line-clamp-3">{name}</span>
       </div>
       {status === "loading" && !fallbackSrc && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-xs text-neutral-400" aria-label="Caricamento immagine">
-          …
+        <div
+          className="absolute inset-0 z-10 flex items-center justify-center bg-black/55"
+          aria-label="Caricamento immagine"
+          data-testid="artwork-loading"
+        >
+          <PixelSpinner />
         </div>
       )}
       {shownSrc && !imgFailed && (

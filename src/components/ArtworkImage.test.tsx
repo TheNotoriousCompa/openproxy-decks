@@ -35,6 +35,14 @@ describe("ArtworkImage fallback ibrido", () => {
     expect(fixed.getAttribute("src")).toBe("data:image/jpeg;base64,BBB");
   });
 
+  it("spinner pixelato sulle carte mentre la stampa si carica", () => {
+    invokeMock.mockReturnValue(new Promise(() => undefined));
+    render(<ArtworkImage stored="https://drive/loading.jpg" name="Bolt" />);
+    const overlay = screen.getByTestId("artwork-loading");
+    expect(overlay.querySelectorAll(".px-spinner > span")).toHaveLength(9);
+    expect(overlay).toHaveTextContent("");
+  });
+
   it("doppio fallimento → badge diagnostico", async () => {
     invokeMock.mockRejectedValueOnce(new Error("nope"));
     render(<ArtworkImage stored="https://drive/y.jpg" name="Bolt" backendThumb={false} />);
