@@ -1046,8 +1046,13 @@ function AdvancedModal({
         <select
           value={f[modeKey]}
           onChange={(e) => set({ [modeKey]: e.target.value } as Partial<SearchFilters>)}
-          aria-label={`${label}: tutte o una qualsiasi`}
-          className="thin-border panel-2 ml-1 rounded px-1 py-1 text-[11px] text-neutral-200"
+          aria-label={
+            key === "identity"
+              ? `${label}: dentro i colori o almeno un colore`
+              : `${label}: modalità colori e numero di colori`
+          }
+          data-testid={`${testPrefix}-mode`}
+          className="thin-border panel-2 ml-1 max-w-[190px] rounded px-1 py-1 text-[11px] text-neutral-200"
         >
           {key === "identity" ? (
             <>
@@ -1058,6 +1063,11 @@ function AdvancedModal({
             <>
               <option value="all">Tutte selezionate</option>
               <option value="any">Una qualsiasi</option>
+              <option value="exact">Solo i colori selezionati</option>
+              <option value="one">Monocolore (1 colore)</option>
+              <option value="two">Bicolore (2 colori)</option>
+              <option value="three">Tricolore (3 colori)</option>
+              <option value="multi">Multicolore (2+ colori)</option>
             </>
           )}
         </select>
@@ -1078,6 +1088,11 @@ function AdvancedModal({
           </button>
         )}
       </div>
+      {key === "colors" && (f.colorMode === "one" || f.colorMode === "two" || f.colorMode === "three" || f.colorMode === "multi") && (
+        <p className="mt-1 text-[10px] text-neutral-500">
+          Conteggio colori attivo: i pulsanti qui sopra vengono ignorati.
+        </p>
+      )}
     </div>
   );
 
@@ -1192,8 +1207,17 @@ function AdvancedModal({
                 Leggendario; combinato con Tipo «Terra» trova le terre leggendarie.
               </li>
               <li>
-                <b className="text-neutral-100">Colori Tutte / Una qualsiasi</b> — con più colori
-                selezionati: tutti insieme oppure almeno uno.
+                <b className="text-neutral-100">Colore carta: modalità</b> — «Tutte selezionate»:
+                contiene tutti i colori scelti (anche altri); «Una qualsiasi»: almeno uno; «Solo i
+                colori selezionati»: esattamente quei colori (es. W+U → c=wu, niente mono o
+                tricolore); «Monocolore / Bicolore / Tricolore»: esattamente 1/2/3 colori (c=1,
+                c=2, c=3); «Multicolore»: 2 o più (c≥2). Con i conteggi i pulsanti colore non
+                filtrano.
+              </li>
+              <li>
+                <b className="text-neutral-100">Esempio artefatti bicolore nel comandante</b> —
+                Tipo «Artefatto», Colore carta «Bicolore (2 colori)», Identità «Colori comandante»
+                → <code className="text-neutral-200">t:artifact c=2 id&lt;=…</code>.
               </li>
             </ul>
             <p className="mt-2 text-neutral-400">

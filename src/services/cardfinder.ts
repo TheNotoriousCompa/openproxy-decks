@@ -112,7 +112,15 @@ function toHit(raw: unknown): SearchHit | null {
 }
 
 export type FilterOp = "=" | "<=" | ">=";
-export type ColorMode = "all" | "any";
+/**
+ * Modalità colore carta:
+ * - all/any: tutti i colori selezionati / almeno uno
+ * - exact: esattamente i colori selezionati (es. W+U → c=wu)
+ * - one/two/three: esattamente 1/2/3 colori (c=1, c=2, c=3)
+ * - multi: 2 o più colori (c>=2)
+ * Identità usa solo all (dentro i colori) / any (almeno un colore).
+ */
+export type ColorMode = "all" | "any" | "exact" | "one" | "two" | "three" | "multi";
 export type SearchOrder = "edhrec" | "name" | "cmc" | "usd";
 export type SearchDir = "asc" | "desc" | "auto";
 
@@ -255,18 +263,34 @@ function sanitizeManaCost(raw: string): string {
 /** Termine colore/identità: all → AND di termini, any → OR tra parentesi. */
 function colorTerm(prefix: "c" | "id", letters: string[], mode: ColorMode): string | null {
   const onlyColorless = letters.length === 1 && letters[0] === "C";
-  if (onlyColorless) return prefix === "c" ? "c:colorless" : "id=colorless";
-  const ls = letters.filter((l) => l !== "C").map((l) => l.toLowerCase());
-  if (ls.length === 0) return null;
   if (prefix === "id") {
+    if (onlyColorless) return "id=colorless";
+    const ls = letters.filter((l) => l !== "C").map((l) => l.toLowerCase());
+    if (ls.length === 0) return null;
     // Identità: "all" = dentro i colori scelti (subset, es. id<=wub), non
     // "contiene tutti": così i colori del comandante danno carte giocabili.
-    if (mode === "all") return `id<=${ls.join("")}`;
-    const terms = ls.map((l) => `id<=${l}`);
+    if (mode === "any") {
+      const terms = ls.map((l) => `id<=${l}`);
+      return terms.length === 1 ? (terms[0] as string) : `(${terms.join(" OR ")})`;
+    }
+    return `id<=${ls.join("")}`;
+  }
+  // Colore carta: conteggio esatto/range (Scryfall c=1, c=2, c=3, c>=2)
+  if (mode === "one") return "c=1";
+  if (mode === "two") return "c=2";
+  if (mode === "three") return "c=3";
+  if (mode === "multi") return "c>=2";
+  if (onlyColorless) return mode === "exact" ? "c=0" : "c:colorless";
+  const hasC = letters.includes("C");
+  const ls = letters.filter((l) => l !== "C").map((l) => l.toLowerCase());
+  if (ls.length === 0) return null;
+  if (mode === "exact") return `c=${ls.join("")}`;
+  if (mode === "any") {
+    const terms = ls.map((l) => `c:${l}`);
+    if (hasC) terms.push("c:colorless");
     return terms.length === 1 ? (terms[0] as string) : `(${terms.join(" OR ")})`;
   }
-  if (mode === "all") return ls.map((l) => `c:${l}`).join(" ");
-  return `(${ls.map((l) => `c:${l}`).join(" OR ")})`;
+  return ls.map((l) => `c:${l}`).join(" ");
 }
 
 /** Query Scryfall dai filtri (pura e testata). */

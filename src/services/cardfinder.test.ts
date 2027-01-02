@@ -43,6 +43,31 @@ describe("buildSearchQuery", () => {
       buildSearchQuery({ ...EMPTY_FILTERS, identity: ["W", "U"], identityMode: "any" }),
     ).toBe("(id<=w OR id<=u)");
   });
+  it("modalità colore: solo selezionati e conteggi (bicolore/tricolore)", () => {
+    expect(
+      buildSearchQuery({ ...EMPTY_FILTERS, colors: ["W", "U"], colorMode: "exact" }),
+    ).toBe("c=wu");
+    expect(buildSearchQuery({ ...EMPTY_FILTERS, colorMode: "one" })).toBe("c=1");
+    expect(buildSearchQuery({ ...EMPTY_FILTERS, colors: ["W"], colorMode: "two" })).toBe("c=2");
+    expect(buildSearchQuery({ ...EMPTY_FILTERS, colorMode: "three" })).toBe("c=3");
+    expect(buildSearchQuery({ ...EMPTY_FILTERS, colorMode: "multi" })).toBe("c>=2");
+    expect(buildSearchQuery({ ...EMPTY_FILTERS, colors: ["C"], colorMode: "exact" })).toBe("c=0");
+    // "Una qualsiasi" con incolore include anche le carte incolori
+    expect(
+      buildSearchQuery({ ...EMPTY_FILTERS, colors: ["W", "C"], colorMode: "any" }),
+    ).toBe("(c:w OR c:colorless)");
+    // esempio: artefatti bicolore nell'identità del comandante
+    expect(
+      buildSearchQuery({
+        ...EMPTY_FILTERS,
+        type: "Artifact",
+        colors: [],
+        colorMode: "two",
+        identity: ["W", "U", "R", "G"],
+        identityMode: "all",
+      }),
+    ).toBe("t:artifact c=2 id<=wurg");
+  });
   it("incolori, set, costo mana, stats, oracolo", () => {
     expect(buildSearchQuery({ ...EMPTY_FILTERS, colors: ["C"], identity: ["C"] })).toBe(
       "c:colorless id=colorless",

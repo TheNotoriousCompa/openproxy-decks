@@ -357,6 +357,42 @@ describe("SearchPanel", () => {
     expect(searchCall).not.toContain("id%3Ar+id%3Ag");
   });
 
+  it("ricerca avanzata: bicolore nell'identità del comandante", async () => {
+    seedCommander();
+    render(<SearchPanel />, { wrapper });
+    fireEvent.click(screen.getByText("Ricerca avanzata"));
+    fireEvent.change(screen.getByTestId("adv-type"), { target: { value: "artifact" } });
+    const cmdBtn = await screen.findByTestId("adv-commander-identity", {}, { timeout: 3000 });
+    fireEvent.click(cmdBtn);
+    fireEvent.change(screen.getByTestId("adv-color-mode"), { target: { value: "two" } });
+    expect(screen.getByText(/Conteggio colori attivo/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("adv-search"));
+    expect(await screen.findByTestId("hit-x1", {}, { timeout: 4000 })).toBeInTheDocument();
+    const calls = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls.map(
+      (c) => c[0] ?? "",
+    );
+    const searchCall = calls.filter((u) => u.includes("/cards/search")).pop() ?? "";
+    expect(searchCall).toContain("t%3Aartifact");
+    expect(searchCall).toContain("c%3D2");
+    expect(searchCall).toContain("id%3C%3Drg");
+  });
+
+  it("ricerca avanzata: solo i colori selezionati (es. W+U)", async () => {
+    seedCommander();
+    render(<SearchPanel />, { wrapper });
+    fireEvent.click(screen.getByText("Ricerca avanzata"));
+    fireEvent.click(screen.getByTestId("adv-color-W"));
+    fireEvent.click(screen.getByTestId("adv-color-U"));
+    fireEvent.change(screen.getByTestId("adv-color-mode"), { target: { value: "exact" } });
+    fireEvent.click(screen.getByTestId("adv-search"));
+    expect(await screen.findByTestId("hit-x1", {}, { timeout: 4000 })).toBeInTheDocument();
+    const calls = (fetch as unknown as { mock: { calls: string[][] } }).mock.calls.map(
+      (c) => c[0] ?? "",
+    );
+    const searchCall = calls.filter((u) => u.includes("/cards/search")).pop() ?? "";
+    expect(searchCall).toContain("c%3Dwu");
+  });
+
   it("ricerca avanzata: senza filtri non parte una query vuota", () => {
     seedCommander();
     render(<SearchPanel />, { wrapper });
