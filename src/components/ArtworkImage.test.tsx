@@ -35,11 +35,13 @@ describe("ArtworkImage fallback ibrido", () => {
     expect(fixed.getAttribute("src")).toBe("data:image/jpeg;base64,BBB");
   });
 
-  it("spinner pixelato sulle carte mentre la stampa si carica", () => {
+  it("caricamento pixelato a rettangolo sulle carte mentre la stampa si carica", () => {
     invokeMock.mockReturnValue(new Promise(() => undefined));
     render(<ArtworkImage stored="https://drive/loading.jpg" name="Bolt" />);
     const overlay = screen.getByTestId("artwork-loading");
-    expect(overlay.querySelectorAll(".px-spinner > span")).toHaveLength(9);
+    expect(overlay.querySelectorAll(".px-loader > span")).toHaveLength(16);
+    expect(overlay.querySelector(".px-loader-md")).not.toBeNull();
+    expect(overlay.querySelector(".px-loader-light")).not.toBeNull();
     expect(overlay).toHaveTextContent("");
   });
 

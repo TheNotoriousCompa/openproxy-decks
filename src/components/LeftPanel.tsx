@@ -409,6 +409,7 @@ function DeckLinkImport({ provider, id, onDone }: { provider: "moxfield" | "arch
       const out = await enrichWithArtwork(added, {
         signal: ctrl.signal,
         lang,
+        preferPsilosX: true,
         onProgress: (p) => setStatus(`${base} — artwork ${p.done}/${p.total}: ${p.current}`),
         apply: async (item, patch) => {
           collected.push({ id: item.id, patch: await persistPatch(patch, projectId) });
@@ -539,7 +540,7 @@ export function MoxfieldProfileImport(): JSX.Element {
         setStatus(`"${deck.name}" (${i + 1}/${picked.length}): scarico lista…`);
         const res = await invoke<RemoteDeckResult>("fetch_moxfield_deck", { id: deck.public_id });
         const entries: CardEntry[] = [];
-        const toEnrich: { id: string; name: string }[] = [];
+        const toEnrich: { id: string; name: string; setCode?: string; collectorNumber?: string }[] = [];
         res.entries.forEach((e, idx) => {
           const zone: Zone = (VALID_ZONES as string[]).includes(e.zone) ? (e.zone as Zone) : "main";
           const id = newEntryId();
@@ -554,7 +555,7 @@ export function MoxfieldProfileImport(): JSX.Element {
             hasBack: false,
             sortOrder: idx,
           });
-          toEnrich.push({ id, name: e.name });
+          toEnrich.push({ id, name: e.name, setCode: e.set_code, collectorNumber: e.collector_number });
         });
         const project = await backend.createProject(res.name || deck.name);
         await backend.saveManifest({
@@ -567,6 +568,7 @@ export function MoxfieldProfileImport(): JSX.Element {
           const out = await enrichWithArtwork(toEnrich, {
             signal: ctrl.signal,
             lang,
+            preferPsilosX: true,
             onProgress: (p) => setStatus(`"${deck.name}" (${i + 1}/${picked.length}): artwork ${p.done}/${p.total}`),
             apply: async (item, patch) => {
               collected.push({ id: item.id, patch: await persistPatch(patch, project.id) });
@@ -759,6 +761,7 @@ function useDecklistImporter(): {
     void enrichWithArtwork(added, {
       signal: ctrl.signal,
       lang,
+      preferPsilosX: true,
       onProgress: (p) => setReport(`${base} — artwork ${p.done}/${p.total}: ${p.current}`),
       apply: async (item, patch) => {
         collected.push({ id: item.id, patch: await persistPatch(patch, projectId) });

@@ -219,6 +219,8 @@ export interface MpcSearchOptions {
   fuzzy?: boolean;
   /** pk dei drive da escludere: entrano in richiesta con `false` */
   excludedSources?: ReadonlySet<number>;
+  /** se presente, abilita SOLO questi pk (tutti gli altri `false`) */
+  includedSources?: ReadonlySet<number>;
 }
 
 /**
@@ -231,6 +233,17 @@ export function excludedSourcePks(sources: MpcSource[], names: string[]): Set<nu
   if (wanted.size === 0) return out;
   for (const s of sources) if (wanted.has(s.name.trim().toLowerCase())) out.add(s.pk);
   return out;
+}
+
+/** pk dei drive ammessi dai nomi (case-insensitive). */
+export function includedSourcePks(sources: MpcSource[], names: string[]): Set<number> {
+  return excludedSourcePks(sources, names);
+}
+
+function sourceAllowed(opt: PrintOption, onlySourceNames?: string[]): boolean {
+  if (!onlySourceNames || onlySourceNames.length === 0) return true;
+  const wanted = new Set(onlySourceNames.map((n) => n.trim().toLowerCase()));
+  return [opt.setName, opt.sourceLabel].some((s) => Boolean(s && wanted.has(s.trim().toLowerCase())));
 }
 
 export function buildSearchBody(
@@ -254,8 +267,11 @@ export function buildSearchBody(
     },
     searchTypeSettings: { filterCardbacks: false, fuzzySearch: opts.fuzzy ?? false },
     sourceSettings: {
-      // `false` = drive escluso dall'utente (verificato live: non torna nei risultati)
-      sources: sources.map((s) => [s.pk, !opts.excludedSources?.has(s.pk)]),
+      // `false` = drive escluso dall'utente; con includedSources solo i suoi drive restano true.
+      sources: sources.map((s) => [
+        s.pk,
+        opts.includedSources ? opts.includedSources.has(s.pk) : !opts.excludedSources?.has(s.pk),
+      ]),
     },
   };
   if (version === 3) {
@@ -452,6 +468,8 @@ export interface MpcSearchRequest {
   languages?: string[];
   /** nomi dei drive da escludere (risolti in pk sull'elenco sorgenti) */
   excludedSourceNames?: string[];
+  /** se presente, cerca SOLO nei drive con questi nomi (es. ["PsilosX"]) */
+  onlySourceNames?: string[];
 }
 
 /** Stampe MPC (community renders) per nome carta. Richiede server configurato e sano. */
@@ -465,11 +483,14 @@ export async function searchMpcPrints(
   const q = name.trim();
   if (!q) return [];
   const sources = await getMpcSources(server, signal);
+  const included = req.onlySourceNames ? includedSourcePks(sources, req.onlySourceNames) : undefined;
+  if (req.onlySourceNames && included && included.size === 0) return [];
   const ids = await identifiersFor(server, q, sources, signal, {
     tags: req.tags,
     excludeTags: req.excludeTags,
     languages: req.languages,
     excludedSources: excludedSourcePks(sources, req.excludedSourceNames ?? []),
+    includedSources: included,
   });
   if (ids.length === 0) return [];
   // NIENTE slice(0,120): Sol Ring ha 720 hit e il server li regge in ~0.5s.
@@ -488,8 +509,104 @@ export async function searchMpcPrints(
     if (!parsed.success) throw new MpcError("invalid", "dettagli carte non validi");
     for (const item of Object.values(parsed.data.results)) {
       const opt = toPrintOptionFromMpc(item);
-      if (opt) out.push(opt);
+      if (opt && sourceAllowed(opt, req.onlySourceNames)) out.push(opt);
     }
   }
   return out.sort((a, b) => (b.dpi ?? 0) - (a.dpi ?? 0));
+}
+
+/**
+ * Variante batch: cerca più nomi in UNA editorSearch (+ chunk /2/cards/ da 500).
+ * Restituisce una mappa nome → stampe (ordinate per DPI decrescente).
+ */
+export async function searchMpcPrintsBatch(
+  names: string[],
+  signal: AbortSignal,
+  req: MpcSearchRequest = {},
+): Promise<Map<string, PrintOption[]>> {
+  const out = new Map<string, PrintOption[]>();
+  const clean = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+  for (const n of clean) out.set(n, []);
+  if (clean.length === 0) return out;
+  const server = req.server ? normalizeServer(req.server) : configuredServer();
+  if (!server) throw new MpcError("not-configured", "configura l'URL del server MPC nelle Impostazioni");
+  const sources = await getMpcSources(server, signal);
+  const included = req.onlySourceNames ? includedSourcePks(sources, req.onlySourceNames) : undefined;
+  if (req.onlySourceNames && included && included.size === 0) return out;
+  const searchSettings = {
+    filterSettings: {
+      excludesTags: [...new Set((req.excludeTags ?? []).map((t) => t.trim()).filter(Boolean))],
+      includesTags: [...new Set((req.tags ?? []).map((t) => t.trim()).filter(Boolean))],
+      languages: [...new Set((req.languages ?? []).map((t) => t.trim()).filter(Boolean))],
+      maximumDPI: 1500,
+      maximumSize: 30,
+      minimumDPI: 0,
+    },
+    searchTypeSettings: { filterCardbacks: false, fuzzySearch: false },
+    sourceSettings: {
+      sources: sources.map((s) => [
+        s.pk,
+        included ? included.has(s.pk) : !excludedSourcePks(sources, req.excludedSourceNames ?? []).has(s.pk),
+      ]),
+    },
+  };
+  const raw = await apiCall(
+    server,
+    "/2/editorSearch/",
+    {
+      method: "POST",
+      body: {
+        searchSettings,
+        queries: clean.map((query) => ({ cardType: "CARD", query })),
+      },
+    },
+    signal,
+    20000,
+  );
+  const idsByName = new Map<string, string[]>();
+  const idToNames = new Map<string, string[]>();
+  for (const name of clean) {
+    let ids: string[] = [];
+    try {
+      ids = parseV2Results(raw, name);
+    } catch {
+      ids = [];
+    }
+    idsByName.set(name, ids);
+    for (const id of ids) {
+      const prev = idToNames.get(id) ?? [];
+      prev.push(name);
+      idToNames.set(id, prev);
+    }
+  }
+  const allIds = [...idToNames.keys()].slice(0, MAX_IDENTIFIERS);
+  if (allIds.length === 0) return out;
+  const chunks: string[][] = [];
+  for (let i = 0; i < allIds.length; i += CARDS_BATCH) chunks.push(allIds.slice(i, i + CARDS_BATCH));
+  const raws = await Promise.all(
+    chunks.map((cardIdentifiers) =>
+      apiCall(server, "/2/cards/", { method: "POST", body: { cardIdentifiers } }, signal, 20000),
+    ),
+  );
+  const byId = new Map<string, PrintOption>();
+  for (const chunk of raws) {
+    const parsed = mpcCardsResponseSchema.safeParse(chunk);
+    if (!parsed.success) throw new MpcError("invalid", "dettagli carte non validi");
+    for (const item of Object.values(parsed.data.results)) {
+      const opt = toPrintOptionFromMpc(item);
+      if (opt && sourceAllowed(opt, req.onlySourceNames)) byId.set(opt.id, opt);
+    }
+  }
+  for (const name of clean) {
+    const opts: PrintOption[] = [];
+    for (const id of idsByName.get(name) ?? []) {
+      const opt = byId.get(id);
+      if (opt) opts.push(opt);
+    }
+    out.set(
+      name,
+      opts.sort((a, b) => (b.dpi ?? 0) - (a.dpi ?? 0)),
+    );
+  }
+  return out;
 }

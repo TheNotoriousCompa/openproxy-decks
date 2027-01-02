@@ -5,9 +5,11 @@ import {
   driveDownloadUrl,
   excludedSourcePks,
   flattenMpcTags,
+  includedSourcePks,
   MpcError,
   parseV2Results,
   searchMpcPrints,
+  searchMpcPrintsBatch,
   toPrintOptionFromMpc,
 } from "@/services/mpc";
 import { DEFAULT_MPC_SERVER } from "@/lib/constants";
@@ -73,6 +75,22 @@ describe("mpc contract", () => {
       [1, true],
       [10, false],
       [11, false],
+    ]);
+  });
+
+  it("includedSources: abilita solo i pk scelti (es. PsilosX)", () => {
+    const sources = [
+      { pk: 1, key: "a", name: "A" },
+      { pk: 12, key: "PsilosX", name: "PsilosX" },
+    ];
+    expect([...includedSourcePks(sources, ["psilosx"])]).toEqual([12]);
+    const { body } = buildSearchBody("Bolt", sources, 2, {
+      includedSources: includedSourcePks(sources, ["PsilosX"]),
+    });
+    const b = body as { searchSettings: { sourceSettings: { sources: [number, boolean][] } } };
+    expect(b.searchSettings.sourceSettings.sources).toEqual([
+      [1, false],
+      [12, true],
     ]);
   });
 
@@ -386,6 +404,56 @@ describe("searchMpcPrints v2/v3", () => {
     });
     const out = await searchMpcPrints("Treasure", new AbortController().signal);
     expect(out.map((o) => o.id).sort()).toEqual(["c1", "t1", "t2"]);
+  });
+
+  it("batch: più nomi in una editorSearch, filtro sola fonte PsilosX e mappa per nome", async () => {
+    const sources2 = {
+      results: {
+        a: { pk: 1, key: "a", name: "A" },
+        p: { pk: 12, key: "PsilosX", name: "PsilosX" },
+      },
+    };
+    const mk = (id: string, sourceName: string) => ({
+      identifier: id, name: "Fellwar Stone", cardType: "CARD", dateCreated: "x",
+      dateModified: "y", dpi: 1200, extension: "png", language: "EN",
+      mediumThumbnailUrl: "https://t/m", smallThumbnailUrl: "https://t/s",
+      priority: 1, searchq: "fellwar stone", size: 10, source: sourceName,
+      sourceId: 12, sourceName, sourceVerbose: sourceName, tags: [],
+    });
+    stubFetch((url, init) => {
+      if (url.includes("/2/sources/") && url.includes("mpcfill.com")) return sources2;
+      if (url.includes("/2/editorSearch/")) {
+        const body = JSON.parse(String((init as { body?: string })?.body ?? "{}")) as {
+          searchSettings: { sourceSettings: { sources: [number, boolean][] } };
+          queries: { cardType: string; query: string }[];
+        };
+        expect(body.searchSettings.sourceSettings.sources).toEqual([
+          [1, false],
+          [12, true],
+        ]);
+        expect(body.queries.map((q) => q.query)).toEqual(["Fellwar Stone", "Abundant Growth"]);
+        return {
+          results: {
+            "Fellwar Stone": { CARD: ["ps1", "other1"] },
+            "Abundant Growth": { CARD: [] },
+          },
+        };
+      }
+      if (url.includes("/2/cards/")) {
+        const body = JSON.parse(String((init as { body?: string })?.body ?? "{}")) as { cardIdentifiers?: string[] };
+        const results: Record<string, unknown> = {};
+        for (const id of body.cardIdentifiers ?? []) {
+          results[id] = id === "ps1" ? mk(id, "PsilosX") : mk(id, "MrTeferi");
+        }
+        return { results };
+      }
+      throw new Error(`chiamata inattesa: ${url}`);
+    });
+    const out = await searchMpcPrintsBatch(["Fellwar Stone", "Abundant Growth"], new AbortController().signal, {
+      onlySourceNames: ["PsilosX"],
+    });
+    expect(out.get("Fellwar Stone")?.map((o) => o.id)).toEqual(["ps1"]);
+    expect(out.get("Abundant Growth")).toEqual([]);
   });
 
   it("niente più tetto a 120: 300 id in un batch", async () => {

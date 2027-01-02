@@ -78,29 +78,151 @@ html {
   border-right: 1px solid #262626;
 }
 
-/* Spinner pixel-art 3x3: un punto orbita attorno al centro (steps duri, niente fade). */
-.px-spinner {
-  display: grid;
-  grid-template-columns: repeat(3, 12px);
-  gap: 4px;
+/* Caricamento pixel-art: rettangolo 8×2 di pixel con una testa luminosa che
+   scorre a destra, tiene, torna indietro lasciando una scia a scalini
+   (stesso principio dello spinner "blocks" di opencode). */
+.px-loader {
+  display: inline-grid;
+  grid-template-columns: repeat(8, var(--px-size, 10px));
+  grid-auto-rows: var(--px-size, 10px);
+  gap: var(--px-gap, 3px);
+  flex-shrink: 0;
   image-rendering: pixelated;
 }
-.px-spinner > span {
-  width: 12px;
-  height: 12px;
-  background: #2a2a2a;
+.px-loader > span {
+  width: var(--px-size, 10px);
+  height: var(--px-size, 10px);
+  background: currentColor;
+  opacity: 0.16;
+  animation-duration: 1.6s;
+  animation-timing-function: steps(1, end);
+  animation-iteration-count: infinite;
 }
-.px-spinner > .px-dot {
-  animation: px-orbit 0.8s steps(1) infinite;
+.px-loader-sm {
+  --px-size: 4px;
+  --px-gap: 1px;
 }
-.px-spinner > .px-center {
-  background: #3a3a3a;
-  animation: none;
+.px-loader-md {
+  --px-size: 10px;
+  --px-gap: 3px;
 }
-@keyframes px-orbit {
-  0% { background: #ffffff; }
-  12.5% { background: #2a2a2a; }
-  100% { background: #2a2a2a; }
+.px-loader-light {
+  color: #f5f5f5;
+}
+.px-loader-green {
+  color: #4ade80;
+}
+.px-loader > .px-c0 { animation-name: px-scan-0; }
+.px-loader > .px-c1 { animation-name: px-scan-1; }
+.px-loader > .px-c2 { animation-name: px-scan-2; }
+.px-loader > .px-c3 { animation-name: px-scan-3; }
+.px-loader > .px-c4 { animation-name: px-scan-4; }
+.px-loader > .px-c5 { animation-name: px-scan-5; }
+.px-loader > .px-c6 { animation-name: px-scan-6; }
+.px-loader > .px-c7 { animation-name: px-scan-7; }
+@keyframes px-scan-0 {
+  0% { opacity: 1; }
+  10% { opacity: 1; }
+  12% { opacity: 0.72; }
+  14% { opacity: 0.45; }
+  16% { opacity: 0.26; }
+  18% { opacity: 0.16; }
+  90% { opacity: 1; }
+  100% { opacity: 1; }
+}
+@keyframes px-scan-1 {
+  0% { opacity: 0.16; }
+  15% { opacity: 1; }
+  17% { opacity: 0.72; }
+  19% { opacity: 0.45; }
+  21% { opacity: 0.26; }
+  23% { opacity: 0.16; }
+  85% { opacity: 1; }
+  87% { opacity: 0.72; }
+  89% { opacity: 0.45; }
+  91% { opacity: 0.26; }
+  93% { opacity: 0.16; }
+  100% { opacity: 0.16; }
+}
+@keyframes px-scan-2 {
+  0% { opacity: 0.16; }
+  20% { opacity: 1; }
+  22% { opacity: 0.72; }
+  24% { opacity: 0.45; }
+  26% { opacity: 0.26; }
+  28% { opacity: 0.16; }
+  80% { opacity: 1; }
+  82% { opacity: 0.72; }
+  84% { opacity: 0.45; }
+  86% { opacity: 0.26; }
+  88% { opacity: 0.16; }
+  100% { opacity: 0.16; }
+}
+@keyframes px-scan-3 {
+  0% { opacity: 0.16; }
+  25% { opacity: 1; }
+  27% { opacity: 0.72; }
+  29% { opacity: 0.45; }
+  31% { opacity: 0.26; }
+  33% { opacity: 0.16; }
+  75% { opacity: 1; }
+  77% { opacity: 0.72; }
+  79% { opacity: 0.45; }
+  81% { opacity: 0.26; }
+  83% { opacity: 0.16; }
+  100% { opacity: 0.16; }
+}
+@keyframes px-scan-4 {
+  0% { opacity: 0.16; }
+  30% { opacity: 1; }
+  32% { opacity: 0.72; }
+  34% { opacity: 0.45; }
+  36% { opacity: 0.26; }
+  38% { opacity: 0.16; }
+  70% { opacity: 1; }
+  72% { opacity: 0.72; }
+  74% { opacity: 0.45; }
+  76% { opacity: 0.26; }
+  78% { opacity: 0.16; }
+  100% { opacity: 0.16; }
+}
+@keyframes px-scan-5 {
+  0% { opacity: 0.16; }
+  35% { opacity: 1; }
+  37% { opacity: 0.72; }
+  39% { opacity: 0.45; }
+  41% { opacity: 0.26; }
+  43% { opacity: 0.16; }
+  65% { opacity: 1; }
+  67% { opacity: 0.72; }
+  69% { opacity: 0.45; }
+  71% { opacity: 0.26; }
+  73% { opacity: 0.16; }
+  100% { opacity: 0.16; }
+}
+@keyframes px-scan-6 {
+  0% { opacity: 0.16; }
+  40% { opacity: 1; }
+  42% { opacity: 0.72; }
+  44% { opacity: 0.45; }
+  46% { opacity: 0.26; }
+  48% { opacity: 0.16; }
+  60% { opacity: 1; }
+  62% { opacity: 0.72; }
+  64% { opacity: 0.45; }
+  66% { opacity: 0.26; }
+  68% { opacity: 0.16; }
+  100% { opacity: 0.16; }
+}
+@keyframes px-scan-7 {
+  0% { opacity: 0.16; }
+  45% { opacity: 1; }
+  55% { opacity: 1; }
+  57% { opacity: 0.72; }
+  59% { opacity: 0.45; }
+  61% { opacity: 0.26; }
+  63% { opacity: 0.16; }
+  100% { opacity: 0.16; }
 }
 
 /* Barra indeterminata del modal PDF (scorre a loop, steps duri). */

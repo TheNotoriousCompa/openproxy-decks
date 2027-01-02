@@ -202,7 +202,7 @@ describe("SheetsPreview guide + zoom", () => {
     expect(overlay).not.toBeNull();
     // sta SOPRA la cella (stesso contenitore dell'artwork) e non blocca i click
     expect(overlay?.className).toContain("pointer-events-none");
-    expect(overlay?.querySelectorAll(".px-spinner > span")).toHaveLength(9);
+    expect(overlay?.querySelectorAll(".px-loader > span")).toHaveLength(16);
     // voci non in aggiornamento: nessuno spinner
     rerender(<SheetsPreview {...baseProps()} pendingEntryIds={["altra"]} />);
     expect(container.querySelector('[data-testid="cell-loading"]')).toBeNull();

@@ -73,7 +73,7 @@ export function DeckTextEditor(): JSX.Element {
     // merge: aggiorna omonime (nome+zona), aggiungi le nuove, un solo undo
     const next = st.deck.map((c) => ({ ...c }));
     const nextByKey = new Map(next.map((c) => [mergeKey(c.name, c.zone, mpcOf(c)), c]));
-    const toEnrich: { id: string; name: string }[] = [];
+    const toEnrich: { id: string; name: string; setCode?: string; collectorNumber?: string }[] = [];
     let updated = 0;
     let added = 0;
     // id stabili per le nuove voci (sortOrder in coda)
@@ -104,7 +104,14 @@ export function DeckTextEditor(): JSX.Element {
         order += 1;
         next.push(entry);
         nextByKey.set(mergeKey(entry.name, entry.zone, mpcOf(entry)), entry);
-        if (!entry.imageFront) toEnrich.push({ id, name: entry.name });
+        if (!entry.imageFront) {
+          toEnrich.push({
+            id,
+            name: entry.name,
+            setCode: entry.setCode,
+            collectorNumber: entry.collectorNumber,
+          });
+        }
         added += 1;
       }
     }
@@ -254,9 +261,9 @@ function entryFromParsed(
 
 function buildReplacement(
   entries: { name: string; qty: number; zone: Zone; setCode?: string; collectorNumber?: string; mpcId?: string }[],
-): { next: CardEntry[]; toEnrich: { id: string; name: string }[] } {
+): { next: CardEntry[]; toEnrich: { id: string; name: string; setCode?: string; collectorNumber?: string }[] } {
   const next: CardEntry[] = [];
-  const toEnrich: { id: string; name: string }[] = [];
+  const toEnrich: { id: string; name: string; setCode?: string; collectorNumber?: string }[] = [];
   entries.forEach((e, i) => {
     const id =
       typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -264,13 +271,20 @@ function buildReplacement(
         : `t-${Date.now()}-${i}`;
     const entry = entryFromParsed(id, e, i);
     next.push(entry);
-    if (!entry.imageFront) toEnrich.push({ id, name: entry.name });
+    if (!entry.imageFront) {
+      toEnrich.push({
+        id,
+        name: entry.name,
+        setCode: entry.setCode,
+        collectorNumber: entry.collectorNumber,
+      });
+    }
   });
   return { next, toEnrich };
 }
 
 async function enrichEntries(
-  items: { id: string; name: string }[],
+  items: { id: string; name: string; setCode?: string; collectorNumber?: string }[],
   projectId: string | null,
   lang: ReturnType<typeof useSettings.getState>["cardLang"],
 ): Promise<string> {
@@ -279,6 +293,7 @@ async function enrichEntries(
   const out = await enrichWithArtwork(items, {
     signal: ctrl.signal,
     lang,
+    preferPsilosX: true,
     apply: async (item, patch) => {
       collected.push({ id: item.id, patch: await persistPatch(patch, projectId) });
     },

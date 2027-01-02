@@ -15,7 +15,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "shot": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/shot.ps1"
+    "shot": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/shot.ps1",
+    "cli": "node scripts/proxy.mjs",
+    "prints:fill": "node scripts/proxy.mjs fill",
+    "release:check": "node scripts/proxy.mjs release-check"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.1.0",

@@ -20,8 +20,8 @@ describe("conferma cambio stampa (in basso)", () => {
     expect(box.querySelector(".px-done")).not.toBeNull();
     // non blocca l'uso dell'app
     expect(box.className).toContain("pointer-events-none");
-    // niente spinner/barra qui: quelli stanno sulla carta
-    expect(box.querySelector(".px-spinner")).toBeNull();
+    // niente loader/barra qui: quelli stanno sulla carta
+    expect(box.querySelector(".px-loader")).toBeNull();
     expect(box.querySelector(".px-bar")).toBeNull();
   });
 
@@ -39,7 +39,7 @@ describe("spinner sopra la carta in aggiornamento", () => {
     expect(box.className).toContain("pointer-events-none");
     expect(box.className).toContain("absolute");
     expect(box).toHaveAttribute("aria-label", "Preparazione stampa per Swamp");
-    // 9 celle dello spinner 3×3
-    expect(box.querySelectorAll(".px-spinner > span")).toHaveLength(9);
+    // rettangolo 8×2 di pixel
+    expect(box.querySelectorAll(".px-loader > span")).toHaveLength(16);
   });
 });

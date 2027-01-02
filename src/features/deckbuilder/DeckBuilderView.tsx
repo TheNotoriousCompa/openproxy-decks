@@ -7,6 +7,7 @@ import { TestHand } from "@/features/deckbuilder/TestHand";
 import { DecklistModal } from "@/components/DecklistModal";
 import { PrintPicker } from "@/components/PrintPicker";
 import { PrintBusyToast } from "@/components/PrintBusyToast";
+import { PixelLoader } from "@/components/PixelLoader";
 import { SearchPanel } from "@/features/deckbuilder/SearchPanel";
 import { DeckTextEditor } from "@/features/deckbuilder/DeckTextEditor";
 import { DeckStats } from "@/features/deckbuilder/DeckStats";
@@ -20,6 +21,9 @@ import { DECK_SORT_OPTIONS, sortDeckEntries } from "@/lib/decksort";
 import { prettyManaCost } from "@/lib/scryart";
 import { CATEGORY_LABELS, CATEGORY_ORDER, categoryOf, type CardCategory } from "@/lib/cardtype";
 import { fetchCommanderIdentity, type CardMeta, type SearchHit } from "@/services/cardfinder";
+import { enrichWithArtwork } from "@/services/artwork";
+import { persistPatch } from "@/services/images";
+import { useSettings } from "@/stores/settings";
 import { edhrecCardUrl, edhrecCommanderUrl } from "@/lib/edhrec";
 import { openExternal } from "@/lib/external";
 import { ZONE_ORDER, deckMacroZone, DECK_MACRO_ORDER, DECK_MACRO_LABELS } from "@/features/print/printModel";
@@ -144,6 +148,25 @@ export function DeckBuilderView(): JSX.Element {
   /** Cancella con Del la carta attualmente sotto il mouse (undo con Ctrl+Z). */
   const [removeMsg, setRemoveMsg] = useState("");
   const [reloadMsg, setReloadMsg] = useState("");
+  const [fillMsg, setFillMsg] = useState("");
+  const [fillBusy, setFillBusy] = useState(false);
+  const [fillNonce, setFillNonce] = useState(0);
+  const activeId = useProjects((s) => s.activeId);
+  const fillAttempted = useRef<Set<string>>(new Set());
+  const fillActive = useRef<Set<string>>(new Set());
+  const fillAbort = useRef<AbortController | null>(null);
+  const fillProjectRef = useRef<string | null>(null);
+  const fillRunId = useRef(0);
+  const fillMounted = useRef(true);
+  useEffect(() => {
+    fillMounted.current = true;
+    return () => {
+      fillMounted.current = false;
+      fillRunId.current += 1;
+      fillAbort.current?.abort();
+      fillAbort.current = null;
+    };
+  }, []);
   useEffect(() => {
     if (!reloadMsg) return;
     const t = window.setTimeout(() => setReloadMsg(""), 2200);
@@ -196,6 +219,139 @@ export function DeckBuilderView(): JSX.Element {
   }, [previewId, menu, zoomId, picker, handOpen, collectOpen]);
 
   const copies = totalCopies(deck);
+  /**
+   * Caricamento automatico delle print mancanti: prima PsilosX (MPCFill),
+   * altrimenti ripiego su Scryfall. Esclude i token (nomi generici).
+   */
+  const missingPrintKey = useMemo(
+    () =>
+      deck
+        .filter((c) => !c.imageFront && c.zone !== "tokens")
+        .map((c) => c.id)
+        .join("\n"),
+    [deck],
+  );
+  useEffect(() => {
+    if (fillProjectRef.current !== activeId) {
+      fillProjectRef.current = activeId;
+      fillAttempted.current.clear();
+      fillActive.current.clear();
+      fillAbort.current?.abort();
+      fillAbort.current = null;
+      fillRunId.current += 1;
+      if (fillMounted.current) {
+        setFillBusy(false);
+        setFillMsg("");
+      }
+    }
+    if (!activeId) return;
+    const deckNow = useDeck.getState().deck;
+    let pending = deckNow.filter(
+      (c) => !c.imageFront && c.zone !== "tokens" && !fillAttempted.current.has(c.id),
+    );
+    // Nessun nuovo lavoro (es. una carta appena riempita ha ridotto la lista):
+    // non toccare il caricamento in corso.
+    if (pending.length === 0) return;
+    // Se c'era già un caricamento in corso (Ricarica print o nuove carte)
+    // lo interrompiamo e rimettiamo in coda le carte non ancora completate.
+    if (fillAbort.current) {
+      fillAbort.current.abort();
+      fillAbort.current = null;
+      for (const id of fillActive.current) {
+        const cur = deckNow.find((c) => c.id === id);
+        if (cur && !cur.imageFront) fillAttempted.current.delete(id);
+      }
+      fillActive.current.clear();
+      pending = deckNow.filter(
+        (c) => !c.imageFront && c.zone !== "tokens" && !fillAttempted.current.has(c.id),
+      );
+    }
+    for (const c of pending) {
+      fillAttempted.current.add(c.id);
+      fillActive.current.add(c.id);
+    }
+    const runId = ++fillRunId.current;
+    const ctrl = new AbortController();
+    fillAbort.current = ctrl;
+    const items = pending.map((c) => ({
+      id: c.id,
+      name: c.name,
+      setCode: c.setCode,
+      collectorNumber: c.collectorNumber,
+      imageFront: c.imageFront,
+    }));
+    if (fillMounted.current) {
+      setFillBusy(true);
+      setFillMsg(
+        pending.length === 1
+          ? "Cerco stampa PsilosX per 1 carta…"
+          : `Cerco stampa PsilosX per ${pending.length} carte…`,
+      );
+    }
+    void (async () => {
+      try {
+        const out = await enrichWithArtwork(items, {
+          signal: ctrl.signal,
+          preferPsilosX: true,
+          lang: useSettings.getState().cardLang,
+          delayMs: 20,
+          onProgress: (p) => {
+            if (!fillMounted.current || runId !== fillRunId.current) return;
+            setFillMsg(
+              p.current === "Ricerca stampe PsilosX…"
+                ? "Cerco stampe PsilosX…"
+                : `Carico print ${p.done}/${p.total}…`,
+            );
+          },
+          apply: async (item, patch) => {
+            if (ctrl.signal.aborted) return;
+            const cur = useDeck.getState().deck.find((c) => c.id === item.id);
+            if (!cur || cur.imageFront) return;
+            const saved = await persistPatch(patch, activeId);
+            if (ctrl.signal.aborted) return;
+            const cur2 = useDeck.getState().deck.find((c) => c.id === item.id);
+            if (!cur2 || cur2.imageFront) return;
+            useDeck.getState().applyPatchesSilent([
+              {
+                id: item.id,
+                patch: {
+                  imageFront: saved.imageFront,
+                  imageBack: saved.imageBack,
+                  hasBack: saved.hasBack,
+                  provider: saved.provider,
+                  providerId: saved.providerId,
+                  setCode: saved.setCode,
+                  collectorNumber: saved.collectorNumber,
+                },
+              },
+            ]);
+          },
+        });
+        if (ctrl.signal.aborted) return;
+        if (fillMounted.current && runId === fillRunId.current) {
+          fillAbort.current = null;
+          setFillBusy(false);
+          const msg =
+            out.enriched > 0
+              ? `${out.enriched} print caricate${out.missing.length > 0 ? ` · ${out.missing.length} non trovate` : ""}`
+              : out.missing.length > 0
+                ? `${out.missing.length} print non trovate`
+                : "";
+          setFillMsg(msg);
+          if (msg) window.setTimeout(() => {
+            if (fillMounted.current && runId === fillRunId.current) setFillMsg("");
+          }, 3500);
+        }
+      } catch {
+        if (fillMounted.current && runId === fillRunId.current) {
+          fillAbort.current = null;
+          setFillBusy(false);
+          setFillMsg("");
+        }
+      }
+    })();
+  }, [activeId, missingPrintKey, fillNonce]);
+
   const commander = useMemo(
     () => (commanderEnabled ? (deck.find((c) => isCommander(c)) ?? null) : null),
     [deck, commanderEnabled],
@@ -324,15 +480,29 @@ export function DeckBuilderView(): JSX.Element {
           <button
             type="button"
             onClick={() => {
+              fillAttempted.current.clear();
+              setFillNonce((n) => n + 1);
               reloadArtworkPrints();
               setReloadMsg("Print ricaricate");
             }}
             data-testid="db-reload-prints"
-            title="Ricarica le anteprime delle stampe del mazzo (se alcune non si caricano)"
+            title="Ricarica le anteprime e carica le print mancanti (prima PsilosX, poi Scryfall)"
             className="rounded-lg thin-border panel-2 px-3.5 py-2 text-xs font-medium"
           >
             <span aria-hidden="true">↻ </span>Ricarica print
           </button>
+          {fillMsg && (
+            <span
+              className={`flex items-center gap-1.5 text-[11px] ${
+                fillBusy ? "text-emerald-400" : "text-neutral-400"
+              }`}
+              role="status"
+              data-testid="db-fill-prints-status"
+            >
+              {fillBusy && <PixelLoader tone="green" size="sm" />}
+              {fillMsg}
+            </span>
+          )}
           <button
             type="button"
             onClick={() => setHandOpen(true)}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useArtworkSrc, fetchBackendThumb, isBackendThumbable } from "@/hooks/useArtwork";
-import { PixelSpinner } from "@/components/PixelSpinner";
+import { PixelLoader } from "@/components/PixelLoader";
 
 interface ArtworkImageProps {
   stored?: string;
@@ -56,7 +56,7 @@ export function ArtworkImage({ stored, name, imgClassName, backendThumb, onClick
           aria-label="Caricamento immagine"
           data-testid="artwork-loading"
         >
-          <PixelSpinner />
+          <PixelLoader />
         </div>
       )}
       {shownSrc && !imgFailed && (

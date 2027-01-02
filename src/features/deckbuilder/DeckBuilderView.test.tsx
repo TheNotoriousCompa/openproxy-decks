@@ -23,6 +23,8 @@ function card(partial: Partial<CardEntry> & { name: string; zone: CardEntry["zon
     qty: 1,
     provider: "scryfall",
     hasBack: false,
+    // le voci di test hanno già un'immagine: niente auto-fill di rete
+    imageFront: "https://img/placeholder.jpg",
     sortOrder: n,
     ...partial,
   };

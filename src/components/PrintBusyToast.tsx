@@ -1,4 +1,4 @@
-import { PixelSpinner } from "@/components/PixelSpinner";
+import { PixelLoader } from "@/components/PixelLoader";
 
 /** Stato del cambio stampa: applicato subito, immagine scaricata in background. */
 export interface PrintJobState {
@@ -49,7 +49,7 @@ export function CellLoadingOverlay({ label }: { label?: string }): JSX.Element {
       role="status"
       aria-label={label ?? "Preparazione stampa"}
     >
-      <PixelSpinner />
+      <PixelLoader />
     </span>
   );
 }
